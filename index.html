@@ -102,7 +102,7 @@ h3{font-size:13px;margin:12px 0 8px;color:var(--muted);text-transform:uppercase;
 <body><button id="fs" onclick="toggleFs()" title="Полный экран" aria-label="Полный экран">⛶</button><div class="wrap" id="app"></div><div id="toast"></div><div id="ov"></div><div id="ver" style="position:fixed;left:8px;bottom:4px;font-size:11px;color:var(--muted);opacity:.75;pointer-events:none;z-index:5"></div>
 <script>
 const KEY='dotasim:v1';
-try{document.getElementById('ver').textContent='версия 62 · 10.12'}catch(e){}
+try{document.getElementById('ver').textContent='версия 63 · 10.12'}catch(e){}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 let S={worlds:[]},V={s:'worlds',id:null,x:null,del:null};
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
@@ -929,14 +929,15 @@ function seasonSummary(w,s){
   const prow=(o,j,cols)=>'<tr style="cursor:pointer" onclick="openPlayer(\''+o.id+'\',\'\')"><td>'+(j+1)+'</td><td>'+nick(o)+'</td><td>'+tm(T2[o.id])+'</td>'+cols+'</tr>';
   const best=ROLES.map((r,i)=>{const L=rs.filter(o=>o.i===i).slice(0,3);
     return '<h3>'+(i+1)+' · '+r+'</h3>'+(L.length?'<div class="tbl"><table><tr><th>#</th><th>Игрок</th><th>Команда</th><th>Рейтинг (очки)</th><th>Эффективность</th><th>Ср. K/D</th><th>MVP карт</th><th>MVP турниров</th></tr>'+L.map((o,j)=>prow(o,j,'<td><b>'+o.rating+'</b></td><td>'+o.eff+'</td><td>'+o.kd.toFixed(2)+'</td><td>'+o.mv+'</td><td>'+o.tm+'</td>')).join('')+'</table></div>':'<p class="muted">Нет данных.</p>')}).join('');
-  const ts=stats(w,s.id).filter(o=>o.n>0),te=ts.slice().sort((a,b)=>b.prize-a.prize),pe=rs.filter(o=>o.money>0).sort((a,b)=>b.money-a.money).slice(0,15);
+  const ts=stats(w,s.id).filter(o=>o.n>0),te=ts.slice().sort((a,b)=>b.prize-a.prize),cum={},idx=w.seasons.indexOf(s);w.seasons.slice(0,idx+1).forEach(q=>playerStats(w,q.id).forEach(o=>{if(o.money>0)cum[o.id]=(cum[o.id]||0)+o.money}));
+  const sm={};rs.forEach(o=>{sm[o.id]=o.money});const pe=Object.keys(cum).map(id=>{const pl=w.players.find(x=>x.id===id);return pl?{id,nick:pl.nick,i:pl.role,tot:cum[id],sea:sm[id]||0,tid:pl.tid}:null}).filter(Boolean).sort((a,b)=>b.tot-a.tot).slice(0,15);
   const tt=(rows,head,f)=>'<div class="tbl"><table><tr><th>#</th><th>Команда</th>'+head+'</tr>'+rows.map((o,j)=>'<tr class="'+(j===0?'gold':'')+'"><td>'+(j+1)+'</td><td>'+tl(o.t)+'</td>'+f(o)+'</tr>').join('')+'</table></div>';
   const champs=s.tournaments.filter(r=>r.result&&r.result.champion).map(r=>{const q=w.teams.find(x=>x.id===r.result.champion),mv=tourMvp(r.result);return '<tr><td>'+esc(r.name)+'</td><td>'+(q?tl(q):'?')+'</td><td>'+(mv?PN(mv.id):'—')+'</td><td>'+money(pool(r))+'</td></tr>'}).join('');
   return '<h2>🏁 Итоги сезона '+s.year+'</h2><h3>Чемпионы турниров</h3><div class="tbl"><table><tr><th>Турнир</th><th>Чемпион</th><th>MVP турнира</th><th>Призовой фонд</th></tr>'+champs+'</table></div>'+
   '<h2>Лучшие игроки по позициям</h2>'+best+
   '<h2>Рейтинг команд за сезон</h2>'+(ts.length?tt(ts,'<th>Очки</th><th>Турниров</th><th>Титулов</th>',o=>'<td><b>'+o.pts+'</b></td><td>'+o.n+'</td><td>'+o.w+'</td>'):'<p class="muted">Нет данных.</p>')+
   '<h2>Команды по заработку</h2><p class="muted">Из призовых команда забирает 40%, остальные 60% делятся между игроками.</p>'+(te.length?tt(te,'<th>Призовые (всего)</th><th>Команде (40%)</th><th>Игрокам (60%)</th>',o=>'<td><b>'+money(o.prize)+'</b></td><td>'+money(o.prize*.4)+'</td><td>'+money(o.prize*.6)+'</td>'):'<p class="muted">Нет данных.</p>')+
-  '<h2>Игроки по заработку</h2>'+(pe.length?'<div class="tbl"><table><tr><th>#</th><th>Игрок</th><th>Команда</th><th>Позиция</th><th>Заработано</th></tr>'+pe.map((o,j)=>'<tr class="'+(j===0?'gold':'')+'" style="cursor:pointer" onclick="openPlayer(\''+o.id+'\',\'\')"><td>'+(j+1)+'</td><td>'+nick(o)+'</td><td>'+tm(T2[o.id])+'</td><td>'+(o.i+1)+' · '+ROLES[o.i]+'</td><td><b>'+money(o.money)+'</b></td></tr>').join('')+'</table></div>':'<p class="muted">Нет данных.</p>');
+  '<h2>Самые богатые игроки за всё время</h2><p class="muted">Заработок за все сезоны до конца этого включительно.</p>'+(pe.length?'<div class="tbl"><table><tr><th>#</th><th>Игрок</th><th>Команда</th><th>Позиция</th><th>За этот сезон</th><th>Всего</th></tr>'+pe.map((o,j)=>'<tr class="'+(j===0?'gold':'')+'" style="cursor:pointer" onclick="openPlayer(\''+o.id+'\',\'\')"><td>'+(j+1)+'</td><td>'+nick(o)+'</td><td>'+tm(T2[o.id]||o.tid)+'</td><td>'+(o.i+1)+' · '+ROLES[o.i]+'</td><td>'+money(o.sea)+'</td><td><b>'+money(o.tot)+'</b></td></tr>').join('')+'</table></div>':'<p class="muted">Нет данных.</p>');
 }
 let _tt;
 function note(t){const e=$('toast');if(!e)return;e.textContent=t;e.className='on';clearTimeout(_tt);_tt=setTimeout(()=>{e.className=''},4000)}
