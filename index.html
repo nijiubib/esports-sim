@@ -102,7 +102,7 @@ h3{font-size:13px;margin:12px 0 8px;color:var(--muted);text-transform:uppercase;
 <body><button id="fs" onclick="toggleFs()" title="Полный экран" aria-label="Полный экран">⛶</button><div class="wrap" id="app"></div><div id="toast"></div><div id="ov"></div><div id="ver" style="position:fixed;left:8px;bottom:4px;font-size:11px;color:var(--muted);opacity:.75;pointer-events:none;z-index:5"></div>
 <script>
 const KEY='dotasim:v1';
-try{document.getElementById('ver').textContent='версия 64 · 10.12'}catch(e){}
+try{document.getElementById('ver').textContent='версия 65 · 10.12'}catch(e){}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 let S={worlds:[]},V={s:'worlds',id:null,x:null,del:null};
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
@@ -861,6 +861,16 @@ function playerTransfers(w,pl){
     const kind=!x.to?['🚪','Уход из команды','#c0832a']:!x.from?['✍️','Подписан свободным агентом','#2e9e5b']:['🔁','Трансфер','var(--accent)'];
     return '<div class="tli" style="--c:'+kind[2]+';animation-delay:'+Math.min(i,8)*50+'ms"><div class="td">'+kind[0]+' '+kind[1]+(trDate(x)?' · '+trDate(x):'')+'</div><div class="tm">'+trTeam(w,x.from)+' <span class="ar">→</span> '+trTeam(w,x.to)+'</div>'+(x.fee>0?'<span class="tf">Сумма сделки: '+money(x.fee)+'</span>':'<span class="tf">Бесплатно</span>')+'</div>'}).join('')+'</div>';
 }
+function teamTrophies(w,t){
+  const T=[];let s2=0,s3=0;
+  w.seasons.forEach(se=>se.tournaments.forEach(r=>{const R=r.result;if(!R||!R.champion)return;const pl=R.places||[];
+    if(R.champion===t.id)T.push({y:se.year,name:r.name,prize:(r.prize||[])[0]||0,pts:(r.points||[])[0]||0,mode:r.mode});
+    else if(pl[1]===t.id)s2++;else if(pl[2]===t.id)s3++}));
+  const sum='<div class="muted" style="margin:-4px 0 8px">🥇 '+T.length+' · 🥈 '+s2+' · 🥉 '+s3+'</div>';
+  if(!T.length)return '<h2>🏆 Трофеи</h2>'+sum+'<p class="muted">Команда пока не выигрывала турниры.</p>';
+  const by={};T.forEach(x=>{(by[x.y]=by[x.y]||[]).push(x)});
+  return '<h2>🏆 Трофеи <span class="muted">· '+T.length+'</span></h2>'+sum+Object.keys(by).sort((a,b)=>b-a).map(y=>'<h3>'+y+' год</h3><div class="pcs" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">'+by[y].map(x=>'<div class="card" style="margin:0;background:linear-gradient(160deg,color-mix(in srgb,#f5c542 22%,var(--surface)),var(--surface))"><div style="font-size:26px;line-height:1">🏆</div><b style="display:block;margin:4px 0">'+esc(x.name)+'</b><div class="muted">'+x.y+' год'+(x.mode==='online'?' · онлайн':x.mode?' · LAN':'')+'</div>'+(x.prize?'<div class="muted">Приз: '+money(x.prize)+'</div>':'')+'</div>').join('')+'</div>').join('');
+}
 function teamTransfers(w,t){
   const L=w.transfers.filter(x=>x.from===t.id||x.to===t.id);
   if(!L.length)return '<h2>Трансферы команды</h2><p class="muted">Пока не было ни одного трансфера.</p>';
@@ -875,7 +885,7 @@ function teamHistoryHtml(w,t){
   const tn=id=>{const q=w.teams.find(z=>z.id===id);return q?lg(q)+esc(q.name):'?'};
   const res=x=>!x.m.done?'идёт':x.my>x.their?'<b style="color:#2e9e5b">В</b>':x.my<x.their?'<b style="color:var(--accent)">П</b>':'Н';
   const rng=st=>st.length?st.map(x=>x.from+(x.to==null?'–н.в.':x.to===x.from?'':'–'+x.to)).join(', '):'—';
-  return teamTransfers(w,t)+'<h2>История матчей'+(ML.length?' ('+ML.length+')':'')+'</h2>'+(ML.length?'<p class="muted">Побед: '+wn+' · поражений: '+ls+(dr?' · ничьих: '+dr:'')+'. Нажми на матч, чтобы открыть его.</p><div class="tbl sc"><table><tr><th>Год</th><th>Турнир</th><th>Стадия</th><th>Соперник</th><th>Счёт</th><th></th></tr>'+
+  return teamTrophies(w,t)+teamTransfers(w,t)+'<h2>История матчей'+(ML.length?' ('+ML.length+')':'')+'</h2>'+(ML.length?'<p class="muted">Побед: '+wn+' · поражений: '+ls+(dr?' · ничьих: '+dr:'')+'. Нажми на матч, чтобы открыть его.</p><div class="tbl sc"><table><tr><th>Год</th><th>Турнир</th><th>Стадия</th><th>Соперник</th><th>Счёт</th><th></th></tr>'+
   ML.slice(0,60).map(x=>'<tr style="cursor:pointer" onclick="openMatchFrom(\''+x.s.id+'\',\''+x.r.id+'\',\''+x.m.id+'\',\''+t.id+'\')"><td>'+x.s.year+'</td><td>'+esc(x.r.name)+'</td><td>'+x.stage+'</td><td>'+tn(x.opp)+'</td><td><b>'+x.my+':'+x.their+'</b></td><td>'+res(x)+'</td></tr>').join('')+'</table></div>'+(ML.length>60?'<p class="muted">Показаны последние 60 матчей.</p>':''):'<p class="muted">Команда ещё не сыграла ни одного матча.</p>')+
   '<h2>История игроков</h2>'+(H.length?'<div class="tbl"><table><tr><th>Игрок</th><th>Позиция</th><th>В команде (годы)</th><th>Играл за команду</th><th>Карт</th><th>Статус</th></tr>'+
   H.map(x=>'<tr style="cursor:pointer" onclick="openPlayer(\''+x.pl.id+'\',\'team\')"><td>'+(x.pl.nick?esc(x.pl.nick):'<span class="muted">без ника</span>')+'</td><td>'+(x.pl.role+1)+' · '+ROLES[x.pl.role]+'</td><td>'+rng(x.stints)+'</td><td>'+(x.years.length?x.years.join(', '):'—')+'</td><td>'+x.g+'</td><td>'+(x.now?(x.pl.st?'в основе':'запас'):'ушёл')+'</td></tr>').join('')+'</table></div>':'<p class="muted">Пока нет данных.</p>');
