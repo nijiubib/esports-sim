@@ -45,6 +45,13 @@ td input{min-width:90px;padding:6px 8px}
 #ov.on{display:flex}
 #ov .sheet{background:var(--surface);color:var(--text);width:100%;max-width:720px;max-height:90vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px))}
 .odds{display:flex;justify-content:space-around;gap:10px;text-align:center;margin:8px 0}.odds .big{font-size:26px;font-weight:700}
+.tln{position:relative;margin:10px 0 6px 8px;padding-left:20px;border-left:2px solid var(--border)}
+.tli{position:relative;padding:10px 14px;margin:0 0 10px;background:var(--surface);border:1px solid var(--border);border-radius:12px;animation:in .35s both}
+.tli::before{content:"";position:absolute;left:-29px;top:16px;width:12px;height:12px;border-radius:50%;background:var(--c,var(--accent));border:2px solid var(--bg);box-shadow:0 0 0 2px var(--c,var(--accent))}
+.tli .td{font-size:12px;color:var(--muted);letter-spacing:.03em}
+.tli .tm{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:4px 0;font-weight:600}.tli .ar{color:var(--muted);font-weight:400}
+.tli .tf{display:inline-block;font-size:12px;font-weight:700;padding:2px 10px;border-radius:999px;background:color-mix(in srgb,var(--c,var(--accent)) 16%,transparent);color:var(--c,var(--accent))}
+.tsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:8px 0}
 .flg{width:1.3em;height:.87em;vertical-align:-.08em;border-radius:2px;box-shadow:0 0 0 1px rgba(128,128,128,.4);display:inline-block}
 .tl{cursor:pointer;color:inherit;text-decoration:none;border-radius:6px;border-bottom:1px dashed transparent}.tl:hover{color:var(--accent);border-bottom-color:var(--accent)}
 .regs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;align-items:start}.regc h3{margin:6px 0 8px;font-size:15px}.tcard{display:flex;flex-direction:column;gap:6px;align-items:flex-start;margin:0 0 8px}
@@ -95,7 +102,7 @@ h3{font-size:13px;margin:12px 0 8px;color:var(--muted);text-transform:uppercase;
 <body><button id="fs" onclick="toggleFs()" title="Полный экран" aria-label="Полный экран">⛶</button><div class="wrap" id="app"></div><div id="toast"></div><div id="ov"></div><div id="ver" style="position:fixed;left:8px;bottom:4px;font-size:11px;color:var(--muted);opacity:.75;pointer-events:none;z-index:5"></div>
 <script>
 const KEY='dotasim:v1';
-try{document.getElementById('ver').textContent='версия 61 · 10.12'}catch(e){}
+try{document.getElementById('ver').textContent='версия 62 · 10.12'}catch(e){}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 let S={worlds:[]},V={s:'worlds',id:null,x:null,del:null};
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
@@ -747,7 +754,7 @@ function viewPlayer(w){
   (GCS&&o.rn?'<div class="stats">'+stat(o.kpr.toFixed(2),'убийств за раунд (KPR)')+stat(o.dpr.toFixed(2),'смертей за раунд (DPR)')+stat(o.rn,'раундов сыграно')+'</div>':'')+(o.g?'<p class="muted" style="text-align:center">Всего: '+o.k+' убийств · '+o.d+' смертей · '+o.a+' помощи</p>':'')+
   (B?'<div class="card"><div class="muted">Лучшая карта</div><b>'+B.k+'/'+B.d+'/'+B.a+'</b> против '+tn(B.vs)+' · '+esc(B.t)+' · '+(B.rs||mmss(B.min))+' · '+(B.win?'победа':'поражение')+'</div>':'')+
   '<h2>Турниры</h2>'+(H.out.length?'<div class="tbl"><table><tr><th>Сезон</th><th>Турнир</th><th>Команда</th><th>Место команды</th><th>Матчей (В/всего)</th><th>Карт</th><th>K/D/A</th><th>MVP карт</th><th>MVP турнира</th><th>Заработано</th></tr>'+H.out.map(x=>'<tr><td>'+esc(x.s)+'</td><td>'+esc(x.r)+'</td><td>'+tn(x.tid)+'</td><td>'+(x.place||'идёт')+'</td><td>'+x.mw+'/'+x.ms+'</td><td>'+x.g+'</td><td>'+x.k+'/'+x.d+'/'+x.a+'</td><td>'+x.mv+'</td><td>'+(x.tmvp?'<span class="star">★</span>':'—')+'</td><td>'+money(x.money)+'</td></tr>').join('')+'</table></div>':'<p class="muted">Пока нет сыгранных карт.</p>')+
-  (w.transfers.some(x=>x.pid===pl.id)?'<h2>История трансферов</h2>'+w.transfers.filter(x=>x.pid===pl.id).map(x=>'<div class="ml">'+(x.from?tn(x.from):'свободный агент')+' → '+(x.to?tn(x.to):'свободный агент')+' · '+money(x.fee)+'</div>').join(''):'');
+  playerTransfers(w,pl);
 }
 function viewMarket(w){
   const rs=playerStats(w,''),mr=V.mr||'',mt=V.mt||'',tn=id=>{const q=w.teams.find(x=>x.id===id);return q?esc(q.name):'свободный агент'};
@@ -845,13 +852,30 @@ function teamHist(w,tid){
     return {pl,stints:(pl.stints||[]).filter(x=>x.tid===tid),years:[...o.y].sort(),g:o.g,now:pl.tid===tid}}).filter(Boolean)
     .sort((a,b)=>(b.now-a.now)||(a.pl.role-b.pl.role)||(Math.max(0,...b.years)-Math.max(0,...a.years)));
 }
+function trDate(x){return x.ts?new Date(x.ts).toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):''}
+function trTeam(w,id){const q=id&&w.teams.find(z=>z.id===id);return q?tl(q):'<span class="muted">свободный агент</span>'}
+function playerTransfers(w,pl){
+  const L=w.transfers.filter(x=>x.pid===pl.id);if(!L.length)return '';
+  const paid=L.reduce((a,x)=>a+(+x.fee||0),0);
+  return '<h2>История трансферов</h2><div class="tsum"><div class="stat"><b>'+L.length+'</b>переходов</div><div class="stat"><b>'+money(paid)+'</b>сумма сделок</div></div><div class="tln">'+L.slice().reverse().map((x,i)=>{
+    const kind=!x.to?['🚪','Уход из команды','#c0832a']:!x.from?['✍️','Подписан свободным агентом','#2e9e5b']:['🔁','Трансфер','var(--accent)'];
+    return '<div class="tli" style="--c:'+kind[2]+';animation-delay:'+Math.min(i,8)*50+'ms"><div class="td">'+kind[0]+' '+kind[1]+(trDate(x)?' · '+trDate(x):'')+'</div><div class="tm">'+trTeam(w,x.from)+' <span class="ar">→</span> '+trTeam(w,x.to)+'</div>'+(x.fee>0?'<span class="tf">Сумма сделки: '+money(x.fee)+'</span>':'<span class="tf">Бесплатно</span>')+'</div>'}).join('')+'</div>';
+}
+function teamTransfers(w,t){
+  const L=w.transfers.filter(x=>x.from===t.id||x.to===t.id);
+  if(!L.length)return '<h2>Трансферы команды</h2><p class="muted">Пока не было ни одного трансфера.</p>';
+  const spent=L.filter(x=>x.to===t.id).reduce((a,x)=>a+(+x.fee||0),0),earned=L.filter(x=>x.from===t.id).reduce((a,x)=>a+(+x.fee||0),0),inn=L.filter(x=>x.to===t.id).length;
+  return '<h2>Трансферы команды</h2><div class="tsum"><div class="stat"><b style="color:#2e9e5b">▲ '+inn+'</b>пришло</div><div class="stat"><b style="color:var(--accent)">▼ '+(L.length-inn)+'</b>ушло</div><div class="stat"><b>'+money(spent)+'</b>потрачено</div><div class="stat"><b>'+money(earned)+'</b>получено</div></div><div class="tln">'+L.slice().reverse().slice(0,40).map((x,i)=>{
+    const inc=x.to===t.id,c=inc?'#2e9e5b':'var(--accent)',other=inc?x.from:x.to;
+    return '<div class="tli" style="--c:'+c+';animation-delay:'+Math.min(i,8)*50+'ms"><div class="td">'+(inc?'▲ Пришёл':'▼ Ушёл')+(trDate(x)?' · '+trDate(x):'')+'</div><div class="tm">'+PN(x.pid)+' <span class="ar">'+(inc?'из':'в')+'</span> '+trTeam(w,other)+'</div>'+(x.fee>0?'<span class="tf">'+(inc?'Заплатила ':'Получила ')+money(x.fee)+'</span>':'<span class="tf">Бесплатно</span>')+'</div>'}).join('')+'</div>'+(L.length>40?'<p class="muted">Показаны последние 40 трансферов из '+L.length+'.</p>':'');
+}
 function teamHistoryHtml(w,t){
   const ML=teamMatches(w,t.id),H=teamHist(w,t.id);
   let wn=0,ls=0,dr=0;ML.forEach(x=>{if(!x.m.done)return;if(x.my>x.their)wn++;else if(x.my<x.their)ls++;else dr++});
   const tn=id=>{const q=w.teams.find(z=>z.id===id);return q?lg(q)+esc(q.name):'?'};
   const res=x=>!x.m.done?'идёт':x.my>x.their?'<b style="color:#2e9e5b">В</b>':x.my<x.their?'<b style="color:var(--accent)">П</b>':'Н';
   const rng=st=>st.length?st.map(x=>x.from+(x.to==null?'–н.в.':x.to===x.from?'':'–'+x.to)).join(', '):'—';
-  return '<h2>История матчей'+(ML.length?' ('+ML.length+')':'')+'</h2>'+(ML.length?'<p class="muted">Побед: '+wn+' · поражений: '+ls+(dr?' · ничьих: '+dr:'')+'. Нажми на матч, чтобы открыть его.</p><div class="tbl sc"><table><tr><th>Год</th><th>Турнир</th><th>Стадия</th><th>Соперник</th><th>Счёт</th><th></th></tr>'+
+  return teamTransfers(w,t)+'<h2>История матчей'+(ML.length?' ('+ML.length+')':'')+'</h2>'+(ML.length?'<p class="muted">Побед: '+wn+' · поражений: '+ls+(dr?' · ничьих: '+dr:'')+'. Нажми на матч, чтобы открыть его.</p><div class="tbl sc"><table><tr><th>Год</th><th>Турнир</th><th>Стадия</th><th>Соперник</th><th>Счёт</th><th></th></tr>'+
   ML.slice(0,60).map(x=>'<tr style="cursor:pointer" onclick="openMatchFrom(\''+x.s.id+'\',\''+x.r.id+'\',\''+x.m.id+'\',\''+t.id+'\')"><td>'+x.s.year+'</td><td>'+esc(x.r.name)+'</td><td>'+x.stage+'</td><td>'+tn(x.opp)+'</td><td><b>'+x.my+':'+x.their+'</b></td><td>'+res(x)+'</td></tr>').join('')+'</table></div>'+(ML.length>60?'<p class="muted">Показаны последние 60 матчей.</p>':''):'<p class="muted">Команда ещё не сыграла ни одного матча.</p>')+
   '<h2>История игроков</h2>'+(H.length?'<div class="tbl"><table><tr><th>Игрок</th><th>Позиция</th><th>В команде (годы)</th><th>Играл за команду</th><th>Карт</th><th>Статус</th></tr>'+
   H.map(x=>'<tr style="cursor:pointer" onclick="openPlayer(\''+x.pl.id+'\',\'team\')"><td>'+(x.pl.nick?esc(x.pl.nick):'<span class="muted">без ника</span>')+'</td><td>'+(x.pl.role+1)+' · '+ROLES[x.pl.role]+'</td><td>'+rng(x.stints)+'</td><td>'+(x.years.length?x.years.join(', '):'—')+'</td><td>'+x.g+'</td><td>'+(x.now?(x.pl.st?'в основе':'запас'):'ушёл')+'</td></tr>').join('')+'</table></div>':'<p class="muted">Пока нет данных.</p>');
