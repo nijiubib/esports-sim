@@ -95,7 +95,7 @@ h3{font-size:13px;margin:12px 0 8px;color:var(--muted);text-transform:uppercase;
 <body><button id="fs" onclick="toggleFs()" title="Полный экран" aria-label="Полный экран">⛶</button><div class="wrap" id="app"></div><div id="toast"></div><div id="ov"></div><div id="ver" style="position:fixed;left:8px;bottom:4px;font-size:11px;color:var(--muted);opacity:.75;pointer-events:none;z-index:5"></div>
 <script>
 const KEY='dotasim:v1';
-try{document.getElementById('ver').textContent='версия 59 · 10.12'}catch(e){}
+try{document.getElementById('ver').textContent='версия 60 · 10.12'}catch(e){}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 let S={worlds:[]},V={s:'worlds',id:null,x:null,del:null};
 try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
@@ -659,6 +659,21 @@ function priceCalc(w,pl){
   (c.capped?'<div class="muted">Цена выше любого бюджета в мире, поэтому она снижена.</div>':'')+
   '<div class="row" style="margin-top:10px"><span>Рекомендуемая цена: <b style="font-size:20px">'+money(c.price)+'</b> <span class="muted">(сейчас '+money(pl.price)+')</span></span><span><button class="primary" onclick="applyCalc(\''+pl.id+'\')">Применить цену</button> <button onclick="V.pcp=null;render()">Закрыть</button></span></div></div>';
 }
+function calcAll(){
+  const w=W(),L=w.players.filter(p=>p.nick).map(p=>{const e=estPrice(w,p);return {pid:p.id,old:+p.price||0,price:e.price}});
+  V.pall=L;render()
+}
+function applyAll(){
+  const w=W();(V.pall||[]).forEach(r=>{const p=w.players.find(x=>x.id===r.pid);if(p)p.price=r.price});
+  const n=(V.pall||[]).length;V.pall=null;save();render();note('Цены обновлены: '+n+' игроков')
+}
+function allCalc(w){
+  const L=V.pall;if(!L)return '';if(!L.length)return '<div class="card"><p class="muted">Нет игроков с ником.</p><button onclick="V.pall=null;render()">Закрыть</button></div>';
+  const so=L.reduce((a,r)=>a+r.old,0),sn=L.reduce((a,r)=>a+r.price,0),ch=L.filter(r=>r.price!==r.old).sort((a,b)=>Math.abs(b.price-b.old)-Math.abs(a.price-a.old));
+  return '<div class="card"><b>Расчёт стоимости всех игроков</b><div class="muted" style="margin:4px 0 8px">Игроков: '+L.length+' · изменится цена у '+ch.length+' · общая стоимость '+money(so)+' → <b>'+money(sn)+'</b></div>'+
+  (ch.length?'<div class="tbl sc"><table><tr><th>Игрок</th><th>Сейчас</th><th>Новая цена</th></tr>'+ch.slice(0,30).map(r=>'<tr><td>'+PN(r.pid)+'</td><td>'+money(r.old)+'</td><td><b>'+money(r.price)+'</b> <span class="muted">('+(r.price>=r.old?'+':'')+money(r.price-r.old)+')</span></td></tr>').join('')+'</table></div>'+(ch.length>30?'<p class="muted">Показаны 30 самых больших изменений из '+ch.length+'.</p>':''):'<p class="muted">Цены уже совпадают с расчётом.</p>')+
+  '<div class="row" style="margin-top:10px;justify-content:flex-start"><button class="primary" onclick="applyAll()">Применить ко всем</button><button onclick="V.pall=null;render()">Отмена</button></div></div>';
+}
 function savePrice(){const pl=W().players.find(x=>x.id===V.pp);pl.price=Math.max(0,Math.round(+$('pp').value||0));pl.birth=wy(W())-clampAge($('pa').value);save();render()}
 function setStarter(pid,on){
   const w=W(),pl=w.players.find(x=>x.id===pid);if(!pl||!pl.tid||activeTour(w))return;
@@ -728,6 +743,7 @@ function viewMarket(w){
   const list=rs.filter(o=>(mr===''||String(o.i)===mr)&&(mt===''||(mt==='fa'?!o.t:o.t&&o.t.id===mt))),ms=V.ms||'';
   if(ms==='hi')list.sort((a,b)=>b.price-a.price||b.rating-a.rating);else if(ms==='lo')list.sort((a,b)=>a.price-b.price||b.rating-a.rating);
   return back(esc(w.name),"go('world','"+w.id+"')")+'<h1>Трансферы</h1><p class="muted">Карточки игроков. Нажми на карточку, чтобы открыть профиль, или «Трансфер», чтобы перевести игрока. Цену игрока задают в составе команды.</p>'+(activeTour(w)?'<p class="err">Пока идёт турнир, трансферы закрыты. Доиграй или сбрось турнир.</p>':'')+
+  '<div class="row" style="margin:10px 0;justify-content:flex-start"><button onclick="calcAll()">🧮 Рассчитать стоимость всех игроков</button></div>'+allCalc(w)+
   '<details class="card" style="margin:10px 0"'+(V.fa?' open':'')+' ontoggle="V.fa=this.open"><summary><b>➕ Добавить игрока без команды</b></summary><label for="fn">Ник</label><input id="fn" maxlength="24" placeholder="Ник игрока"><label for="fr">Позиция</label><select id="fr">'+ROLES.map((r,i)=>'<option value="'+i+'">'+(i+1)+' · '+r+'</option>').join('')+'</select><label for="fl">Язык</label><select id="fl">'+opt(LANGF,'','Не указан')+'</select><label for="fl2">Второй язык</label><select id="fl2">'+opt2('')+'</select><label for="fc">Цена, $</label><input id="fc" type="number" min="0" value="0"><label for="fa">Возраст</label><input id="fa" type="number" min="16" max="45" value="24"><p id="ferr" class="err"></p><button class="primary" onclick="addFree()">Добавить в свободные агенты</button></details>'+
   '<div class="row" style="margin:10px 0;flex-wrap:wrap"><select style="flex:1;min-width:140px" onchange="V.mr=this.value;render()"><option value="">Все роли</option>'+ROLES.map((r,i)=>'<option value="'+i+'"'+(mr===String(i)?' selected':'')+'>'+(i+1)+' · '+r+'</option>').join('')+'</select><select style="flex:1;min-width:140px" onchange="V.mt=this.value;render()"><option value="">Все команды</option><option value="fa"'+(mt==='fa'?' selected':'')+'>Свободные агенты</option>'+w.teams.map(t=>'<option value="'+t.id+'"'+(mt===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select><select style="flex:1;min-width:160px" onchange="V.ms=this.value;render()"><option value="">Сортировка: по рейтингу</option><option value="hi"'+(ms==='hi'?' selected':'')+'>Сначала дорогие</option><option value="lo"'+(ms==='lo'?' selected':'')+'>Сначала дешёвые</option></select></div>'+
   (list.length?'<div class="pcs">'+list.map(o=>'<div class="pc" onclick="openPlayer(\''+o.id+'\',\'market\')"><div class="pr">'+o.rating+'<small>'+ROLES[o.i]+'</small></div><div class="pn">'+FLG(o.pl)+(o.nick?esc(o.nick):'без ника')+'</div><div class="muted">'+(o.t?tl(o.t)+(o.pl.st?'':' (запас)'):'свободный агент')+' · '+(o.lang?LN(o.pl):'—')+'</div><div class="pm"><span>K/D '+(o.g?o.kd.toFixed(2):'—')+'</span><span>MVP '+o.mv+'</span><span>'+o.age+' л.</span></div><div class="pp">'+money(o.price)+'</div><button onclick="event.stopPropagation();openTransfer(\''+o.id+'\')">Трансфер</button></div>').join('')+'</div>':'<p class="muted">Игроков нет.</p>')+
