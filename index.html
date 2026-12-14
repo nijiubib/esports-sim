@@ -99,20 +99,47 @@ h3{font-size:13px;margin:12px 0 8px;color:var(--muted);text-transform:uppercase;
 .g{background:var(--surface);border:1px solid var(--border);border-radius:12px;margin:10px 0;padding:0 14px}.g summary{padding:12px 0;font-weight:500;color:var(--text)}.g table{margin-bottom:12px}.star{color:#d4a017}tr.mv td{background:color-mix(in srgb,#d4a017 18%,transparent);font-weight:600}td.k{font-variant-numeric:tabular-nums}
 @keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 </style></head>
-<body><button id="fs" onclick="toggleFs()" title="Полный экран" aria-label="Полный экран">⛶</button><div class="wrap" id="app"></div><div id="toast"></div><div id="ov"></div><div id="ver" style="position:fixed;left:8px;bottom:4px;font-size:11px;color:var(--muted);opacity:.75;pointer-events:none;z-index:5"></div>
+<body><button id="fs" onclick="toggleFs()" title="Полный экран" aria-label="Полный экран">⛶</button><div class="wrap" id="app"></div><div id="toast"></div><div id="sverr" style="display:none;position:fixed;top:0;left:0;right:0;background:#b3261e;color:#fff;padding:8px 12px;font-size:13px;z-index:60;text-align:center"></div><div id="ov"></div><div id="ver" style="position:fixed;left:8px;bottom:4px;font-size:11px;color:var(--muted);opacity:.75;pointer-events:none;z-index:5"></div>
 <script>
 const KEY='dotasim:v1';
-try{document.getElementById('ver').textContent='версия 68 · 11.12'}catch(e){}
+try{document.getElementById('ver').textContent='версия 69 · 14.12'}catch(e){}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 let S={worlds:[]},V={s:'worlds',id:null,x:null,del:null};
-try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r)}catch(e){}
+const ZM=55000;
+function zc(str){const b=new TextEncoder().encode(str);if(!b.length)return '';let d=new Map(),nx=256,out=[],w=b[0];
+  for(let i=1;i<b.length;i++){const c=b[i],k=w*256+c,v=d.get(k);if(v!==undefined)w=v;else{out.push(w);if(nx<ZM)d.set(k,nx++);else{d.clear();nx=256}w=c}}
+  out.push(w);let s='';for(let i=0;i<out.length;i+=8000)s+=String.fromCharCode.apply(null,out.slice(i,i+8000));return s}
+function zd(s){const n=s.length;if(!n)return '';const pre=new Int32Array(ZM+1),suf=new Uint8Array(ZM+1),len=new Int32Array(ZM+1),fst=new Uint8Array(ZM+1);let nx=256,out=new Uint8Array(1<<16),ol=0,prev=-1;
+  const lo=c=>c<256?1:len[c],fo=c=>c<256?c:fst[c];
+  for(let i=0;i<n;i++){const c=s.charCodeAt(i);
+    if(prev>=0){const f=c<nx?fo(c):fo(prev);pre[nx]=prev;suf[nx]=f;len[nx]=lo(prev)+1;fst[nx]=fo(prev);nx++}
+    const L=lo(c);if(ol+L>out.length){const o=new Uint8Array(Math.max(out.length*2,ol+L));o.set(out.subarray(0,ol));out=o}
+    let p=ol+L-1,x=c;while(x>=256){out[p--]=suf[x];x=pre[x]}out[p]=x;ol+=L;prev=c;
+    if(nx>=ZM){nx=256;prev=-1}}
+  return new TextDecoder().decode(out.subarray(0,ol))}
+try{const r=localStorage.getItem(KEY);if(r)S=JSON.parse(r.charAt(0)==='Z'?zd(r.slice(1)):r)}catch(e){try{localStorage.setItem(KEY+':corrupt',localStorage.getItem(KEY))}catch(x){}}
 let _pv=0,_pc={},STORE_OK=true;
 try{localStorage.setItem(KEY+':t','1');localStorage.removeItem(KEY+':t')}catch(e){STORE_OK=false}
-const save=()=>{_pv++;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+let _sv=null,SAVE_ERR='';
+const serr=m=>{SAVE_ERR=m;try{const e=document.getElementById('sverr');if(e){e.textContent=m?'⚠️ Прогресс НЕ сохраняется в браузере: '+m+'. Сохрани его в файл (список миров → «Сохранить в файл»).':'';e.style.display=m?'block':'none'}}catch(x){}};
+function idbOpen(){return new Promise((res,rej)=>{try{const r=indexedDB.open('dotasim',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}})}
+function idbPut(j){idbOpen().then(db=>{const tx=db.transaction('s','readwrite');tx.objectStore('s').put({ts:Date.now(),j},'S');tx.oncomplete=()=>db.close()}).catch(()=>{})}
+function idbGet(){return idbOpen().then(db=>new Promise((res,rej)=>{const r=db.transaction('s').objectStore('s').get('S');r.onsuccess=()=>{db.close();res(r.result)};r.onerror=()=>rej(r.error)}))}
+function persist(){
+  if(_sv==null)return;clearTimeout(_sv);_sv=null;
+  let j;try{j=JSON.stringify(S)}catch(e){serr('ошибка данных ('+(e&&e.message)+')');return}
+  let ok=false,why='';
+  try{localStorage.setItem(KEY,'Z'+zc(j));ok=true}catch(e){why=(e&&e.name)||'ошибка'}
+  if(!ok){try{localStorage.setItem(KEY,j);ok=true}catch(e){why=(e&&e.name)||why}}
+  serr(ok?'':(why==='QuotaExceededError'||/quota/i.test(why)?'память браузера переполнена':'браузер не даёт писать ('+why+')'));
+  idbPut(j);
+}
+const save=()=>{_pv++;if(_sv!=null)clearTimeout(_sv);_sv=setTimeout(persist,150)};
+try{window.addEventListener('pagehide',persist);window.addEventListener('beforeunload',persist);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persist()})}catch(e){}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid=()=>Math.random().toString(36).slice(2,10);
-try{S.worlds.forEach(w=>{w.teams=(w.teams||[]).map(t=>{if(typeof t==='string')t={id:uid(),name:t};t.region=t.region||'';t.players=Array.isArray(t.players)?t.players:['','','','',''];return t});w.seasons.forEach(s=>{if(!s.tournaments)s.tournaments=s.format?[{id:uid(),name:s.name,format:s.format,bo:s.bo,size:s.size||8,region:'',teamIds:s.teamIds||[]}]:[]})})}catch(e){S={worlds:[]}}
+try{S.worlds.forEach(w=>{w.teams=(w.teams||[]).map(t=>{if(typeof t==='string')t={id:uid(),name:t};t.region=t.region||'';t.players=Array.isArray(t.players)?t.players:['','','','',''];return t});w.seasons.forEach(s=>{if(!s.tournaments)s.tournaments=s.format?[{id:uid(),name:s.name,format:s.format,bo:s.bo,size:s.size||8,region:'',teamIds:s.teamIds||[]}]:[]})})}catch(e){try{localStorage.setItem(KEY+':corrupt',JSON.stringify(S))}catch(x){}S={worlds:[]}}
 const PCT=[35,20,12,8,5,5,3,3,2,1,1,1,1,1,1,1],PTS=[100,70,50,40,30,25,20,15,10,8,6,5,4,3,2,1];
 const rows=size=>Math.min(size,16);
 const defPrize=(total,K)=>{const sm=PCT.slice(0,K).reduce((a,b)=>a+b,0)||1;return PCT.slice(0,K).map(x=>Math.round(total*x/sm))};
@@ -1023,7 +1050,7 @@ function saveCard(){
   const cnt=d=>[d.worlds.length,d.worlds.reduce((a,w)=>a+w.teams.length,0),d.worlds.reduce((a,w)=>a+w.seasons.length,0)];
   return '<h2>Сохранение прогресса</h2><div class="card"><p class="muted" style="margin-top:0">Прогресс сохраняется автоматически в этом браузере. Чтобы не потерять его (очистка данных сайта, другой компьютер или телефон), сохрани файл, а потом при необходимости загрузи его обратно.</p>'+
   (STORE_OK?'':'<p class="err">Браузер не разрешает хранить данные на этой странице: прогресс сам не сохранится. Сохраняй его в файл вручную.</p>')+
-  '<p class="muted">Автосохранение в браузере: <b>'+(STORE_OK?'работает':'не работает')+'</b>. Сохранение в файл: <b>'+dlLabel()+'</b>.</p><p class="muted">'+(last?'Последнее сохранение в файл: '+new Date(last).toLocaleString('ru-RU'):'В файл ещё не сохранялось.')+'</p>'+
+  '<p class="muted">Автосохранение в браузере: <b>'+(STORE_OK?'работает':'не работает')+'</b>. Сохранение в файл: <b>'+dlLabel()+'</b>. Занято в памяти браузера: <b>'+(()=>{try{return Math.round((localStorage.getItem(KEY)||'').length*2/1024)}catch(e){return 0}})()+' КБ</b>.</p><p class="muted">'+(last?'Последнее сохранение в файл: '+new Date(last).toLocaleString('ru-RU'):'В файл ещё не сохранялось.')+'</p>'+
   '<div class="row" style="justify-content:flex-start;gap:10px;flex-wrap:wrap"><button class="primary" onclick="exportSave()">💾 Сохранить в файл</button><input id="impf" type="file" onchange="importPick(this)" style="width:auto;max-width:260px"></div>'+
   '<details style="margin-top:12px"><summary>Файл не открывается? Вставь текст сохранения</summary><p class="muted">Открой сохранённый файл, выдели весь текст, скопируй и вставь сюда.</p><textarea id="impt" style="width:100%;height:100px;font:12px monospace" placeholder="Вставь сюда текст сохранения"></textarea><div style="margin-top:8px"><button onclick="importPaste()">Загрузить из текста</button></div></details>'+
   (im?(()=>{const c=cnt(im);return '<div class="card" id="impc" style="margin-top:12px"><b>Загрузить «'+esc(V.impName||'файл')+'»?</b><div class="muted">В файле: миров '+c[0]+', команд '+c[1]+', сезонов '+c[2]+'. Текущий прогресс в этом браузере будет заменён.</div><div class="row" style="justify-content:flex-start;margin-top:10px"><button class="primary" onclick="importApply()">Заменить и загрузить</button><button onclick="importCancel()">Отмена</button></div></div>'})():'')+
@@ -1468,4 +1495,5 @@ function render(){
   '<div class="card"><label for="sn">Новый сезон</label><input id="sn" placeholder="Сезон '+(w.seasons.length+1)+'" maxlength="40"><div style="margin-top:14px"><button class="primary" onclick="createSeason()">Создать сезон</button></div></div>';
 }
 render();
+try{if(!S.worlds.length&&!sessionStorage.getItem('dotasim:rec'))idbGet().then(r=>{if(!r||!r.j)return;const d=JSON.parse(r.j);if(d&&d.worlds&&d.worlds.length){sessionStorage.setItem('dotasim:rec','1');localStorage.setItem(KEY,'Z'+zc(r.j));location.reload()}}).catch(()=>{})}catch(e){}
 </script></body></html>
