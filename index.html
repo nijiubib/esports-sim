@@ -15,6 +15,7 @@ body.full .wrap{max-width:none;padding:20px clamp(16px,3vw,48px) 48px}
 #fs:hover{opacity:1}
 h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 10px}
 .muted{color:var(--muted)}
+.retr td{color:var(--muted);opacity:.6}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 16px;margin-bottom:10px}
 .row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .nw{flex-wrap:nowrap}
@@ -102,7 +103,7 @@ h3{font-size:13px;margin:12px 0 8px;color:var(--muted);text-transform:uppercase;
 <body><button id="fs" onclick="toggleFs()" title="Полный экран" aria-label="Полный экран">⛶</button><div class="wrap" id="app"></div><div id="toast"></div><div id="sverr" style="display:none;position:fixed;top:0;left:0;right:0;background:#b3261e;color:#fff;padding:8px 12px;font-size:13px;z-index:60;text-align:center"></div><div id="ov"></div><div id="ver" style="position:fixed;left:8px;bottom:4px;font-size:11px;color:var(--muted);opacity:.75;pointer-events:none;z-index:5"></div>
 <script>
 const KEY='dotasim:v1';
-try{document.getElementById('ver').textContent='версия 69 · 14.12'}catch(e){}
+try{document.getElementById('ver').textContent='версия 72 · 18.12'}catch(e){}
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 let S={worlds:[]},V={s:'worlds',id:null,x:null,del:null};
 const ZM=55000;
@@ -190,8 +191,8 @@ function applyTeam(){
   const w=W(),t=w.teams.find(x=>x.id===V.x),n=$('en').value.trim()||t.name;
   if(w.teams.some(x=>x.id!==t.id&&x.name.toLowerCase()===n.toLowerCase())){$('eerr').textContent='Команда с таким названием уже есть';return false}
   t.name=n;t.region=$('er').value;
-  [0,1,2,3,4].forEach(i=>{const pl=plOf(w,t.id,i);if(pl){pl.nick=$('p'+i).value.trim();pl.lang=$('l'+i).value;pl.lang2=$('l2_'+i).value;pl.price=Math.max(0,Math.round(+$('c'+i).value||0));pl.birth=wy(w)-clampAge($('a'+i).value)}});
-  w.players.filter(x=>x.tid===t.id&&!x.st).forEach(pl=>{const e=$('bp_'+pl.id);if(e){pl.nick=e.value.trim();pl.lang=$('bl_'+pl.id).value;pl.lang2=$('bl2_'+pl.id).value;pl.price=Math.max(0,Math.round(+$('bc_'+pl.id).value||0));pl.birth=wy(w)-clampAge($('ba_'+pl.id).value)}});
+  [0,1,2,3,4].forEach(i=>{const pl=plOf(w,t.id,i);if(pl){setNick(w,pl,$('p'+i).value);pl.lang=$('l'+i).value;pl.lang2=$('l2_'+i).value;pl.price=Math.max(0,Math.round(+$('c'+i).value||0));pl.birth=wy(w)-clampAge($('a'+i).value)}});
+  w.players.filter(x=>x.tid===t.id&&!x.st).forEach(pl=>{const e=$('bp_'+pl.id);if(e){setNick(w,pl,e.value);pl.lang=$('bl_'+pl.id).value;pl.lang2=$('bl2_'+pl.id).value;pl.price=Math.max(0,Math.round(+$('bc_'+pl.id).value||0));pl.birth=wy(w)-clampAge($('ba_'+pl.id).value)}});
   syncTeam(w,t);return true;
 }
 function saveTeam(){if(applyTeam()){save();go('world',W().id)}}
@@ -429,7 +430,7 @@ function afterPlay(R){
     R.rounds=mkBracket(tb.map(t=>t[0].id).concat(tb.map(t=>t[1].id)),R.pbo);R.stage='playoff';mkT3(R);propagate(R);
   }
   if(R.format==='rr'&&R.matches.every(m=>m.done))R.champion=table(R.ids,R.matches)[0].id;
-  if(R.champion&&!R.places){R.places=finalPlaces(R);R.rosters={};W().teams.forEach(t=>{R.rosters[t.id]=rosterIds(W(),t.id)})}
+  if(R.champion&&!R.places){R.places=finalPlaces(R);R.rosters={};R.coaches={};W().teams.forEach(t=>{R.rosters[t.id]=rosterIds(W(),t.id);const c=coachOf(W(),t.id);if(c)R.coaches[t.id]=c.id})}
 }
 const RT=()=>S1().tournaments.find(t=>t.id===V.t);
 function act(mid,kind){
@@ -623,7 +624,8 @@ const FLG=pl=>{if(!pl||!pl.lang||!FLC[pl.lang])return '';const l=FLC[pl.lang];re
 const L2=pl=>pl&&pl.lang2&&pl.lang2!==pl.lang?pl.lang2:'';
 const LN=pl=>(LANGS[pl.lang]||'')+(L2(pl)?' + '+LANGS[pl.lang2]:'');
 const opt2=(sel)=>'<option value="">Нет (не владеет вторым языком)</option>'+Object.entries(LANGF).map(([k,v])=>'<option value="'+k+'"'+(k===sel?' selected':'')+'>'+v+'</option>').join('');
-function playerStats(w,sid){
+const partnerW=w=>S.worlds.find(x=>x.id===(w.sub||w.parent))||null;
+function playerStats(w,sid,raw){
   const P={},RV=[0,0,0,0,0],RN=[0,0,0,0,0],get=id=>P[id]||(P[id]={g:0,k:0,d:0,a:0,v:0,pt:0,mv:0,tm:0,money:0,rn:0});
   w.seasons.filter(s=>!sid||s.id===sid).forEach(s=>s.tournaments.forEach(r=>{
     const R=r.result;if(!R)return;const A={};
@@ -634,6 +636,8 @@ function playerStats(w,sid){
     if(R.champion){const b=Object.values(A).sort((x,y)=>y.s-x.s)[0];if(b){const o=get(b.id);o.tm++;o.pt+=30*MSC()}}
     if(R.places&&R.rosters)R.places.forEach((tid,pi)=>{const z=(+(r.prize||[])[pi]||0)*.6/5;if(z&&R.rosters[tid])R.rosters[tid].forEach(id=>{if(id)get(id).money+=z})});
   }));
+  if(raw)return P;
+  if(!sid){const pw=partnerW(w);if(pw){const Q=playerStats(pw,'',true);w.players.forEach(pl=>{const q=Q[pl.id];if(q){const o=get(pl.id);for(const k in q)o[k]+=q[k]}})}}
   const rows=[];
   w.players.forEach(pl=>{
     const o=P[pl.id]||{g:0,k:0,d:0,a:0,v:0,pt:0,mv:0,tm:0,money:0};if(!o.g&&!pl.nick&&!o.money)return;if(pl.coach&&!o.g)return;
@@ -648,7 +652,7 @@ function viewPlayers(w){
   if(rl!=='')rs=rs.filter(o=>String(o.i)===rl);if(rg)rs=rs.filter(o=>o.t&&o.t.region===rg);
   if(lq)rs=rs.filter(o=>lq.startsWith('g:')?LG[o.lang]===lq.slice(2):o.lang===lq||o.pl.lang2===lq);
   const po=V.po||'';if(po==='m')rs.sort((x,y)=>(y.pl.mmr||0)-(x.pl.mmr||0)||y.rating-x.rating);else if(po==='e')rs.sort((x,y)=>y.eff-x.eff||y.rating-x.rating);rs.forEach((o,i)=>{o.rk=i+1});if(q)rs=rs.filter(o=>(o.nick||'').toLowerCase().includes(q));
-  return back(esc(w.name),"go('world','"+w.id+"')")+'<h1>Рейтинг игроков</h1><p class="muted">Рейтинг — накопительные очки: за каждую карту по убийствам, помощи и смертям, '+(GCS?'бонус':'+4')+' за MVP карты, '+(GCS?'бонус':'+30')+' за MVP турнира. Эффективность — средний уровень за карту (100 = средний игрок на позиции). Призовые: 60% от призовых команды делится на пятерых игроков поровну.</p>'+
+  return back(esc(w.name),"go('world','"+w.id+"')")+'<h1>Рейтинг игроков</h1><div style="margin:6px 0"><button onclick="go(\'coachrank\',\''+w.id+'\')">🎓 Рейтинг тренеров</button></div><p class="muted">Серым выделены игроки, завершившие карьеру (🏁): очки у них остаются в рейтинге. Рейтинг — накопительные очки: за каждую карту по убийствам, помощи и смертям, '+(GCS?'бонус':'+4')+' за MVP карты, '+(GCS?'бонус':'+30')+' за MVP турнира. Эффективность — средний уровень за карту (100 = средний игрок на позиции). Призовые: 60% от призовых команды делится на пятерых игроков поровну.</p>'+
   '<div class="row" style="margin:10px 0 0"><input id="pq" type="search" placeholder="🔍 Поиск по нику" value="'+esc(V.pq||'')+'" autocomplete="off" style="flex:1" oninput="V.pq=this.value;render();const e=$(\'pq\');if(e){e.focus();try{e.setSelectionRange(e.value.length,e.value.length)}catch(x){}}"></div>'+
   '<div class="row" style="margin:10px 0;flex-wrap:wrap"><select style="flex:1;min-width:140px" onchange="V.ps=this.value;render()"><option value="">За всё время</option>'+w.seasons.map(s=>'<option value="'+s.id+'"'+(sid===s.id?' selected':'')+'>'+esc(s.name)+'</option>').join('')+'</select>'+
   '<select style="flex:1;min-width:140px" onchange="V.po=this.value;render()"><option value="">Сортировка: по рейтингу</option><option value="m"'+(po==='m'?' selected':'')+'>Сортировка: по '+(GCS?'эло':'ММР')+'</option><option value="e"'+(po==='e'?' selected':'')+'>Сортировка: по эффективности</option></select>'+
@@ -656,7 +660,7 @@ function viewPlayers(w){
   '<select style="flex:1;min-width:140px" onchange="V.pg=this.value;render()">'+opt(REG,rg,'Все регионы')+'</select>'+
   '<select style="flex:1;min-width:140px" onchange="V.pl=this.value;render()"><option value="">Все языки</option><optgroup label="Языковая группа">'+Object.keys(LGN).map(k=>'<option value="g:'+k+'"'+(lq==='g:'+k?' selected':'')+'>'+LGN[k]+'</option>').join('')+'</optgroup><optgroup label="Язык">'+Object.keys(LANGS).map(k=>'<option value="'+k+'"'+(lq===k?' selected':'')+'>'+LANGF[k]+'</option>').join('')+'</optgroup></select></div>'+
   (rs.length?'<div class="tbl"><table><tr><th>#</th><th>Игрок</th><th>Команда</th><th>Роль</th><th>Язык</th><th>Возраст (форма)</th>'+'<th>'+(GCS?'Эло':'ММР')+'</th>'+'<th>Рейтинг (очки)</th><th>Эффективность</th><th>Ср. K/D</th><th>K/D/A за карту</th><th>Карт</th>'+(GCS?'<th>Раундов</th><th>KPR</th>':'')+'<th>MVP карт</th><th>MVP турниров</th><th>Заработано</th><th>Цена</th></tr>'+
-  rs.map((o,i)=>'<tr style="cursor:pointer" onclick="openPlayer(\''+o.id+'\',\'players\')" class="'+(o.rk===1&&o.rating?'gold':'')+'"><td>'+o.rk+'</td><td>'+FLG(o.pl)+(o.nick?esc(o.nick):'<span class="muted">без ника</span>')+(o.pl.coach?' 🎓':'')+(o.pl.ret?' 🏁':'')+'</td><td>'+(o.t?tl(o.t):'<span class="muted">'+(o.pl.away?'в другом дивизионе':o.pl.coach?'тренер':o.pl.ret?'завершил карьеру':'свободный агент')+'</span>')+'</td><td>'+(o.i+1)+' · '+ROLES[o.i]+'</td><td>'+(o.lang?LN(o.pl):'—')+'</td><td>'+o.age+' ('+o.af+'%)</td>'+'<td>'+(o.pl.mmr||'—')+'</td>'+'<td><b>'+o.rating+'</b></td><td>'+(o.g?o.eff:'—')+'</td><td>'+(o.g?o.kd.toFixed(2):'—')+'</td><td>'+(o.g?o.ak.toFixed(1)+'/'+o.ad.toFixed(1)+'/'+o.aa.toFixed(1):'—')+'</td><td>'+o.g+'</td>'+(GCS?'<td>'+o.rn+'</td><td>'+(o.rn?o.kpr.toFixed(2):'—')+'</td>':'')+'<td>'+o.mv+'</td><td>'+o.tm+'</td><td>'+money(o.money)+'</td><td>'+money(o.price)+'</td></tr>').join('')+'</table></div>':(q?'<p class="muted">По запросу «'+esc(V.pq.trim())+'» никого не найдено.</p>':'<p class="muted">Игроков нет: впиши ники в настройках команд.</p>'));
+  rs.map((o,i)=>'<tr style="cursor:pointer" onclick="openPlayer(\''+o.id+'\',\'players\')" class="'+(o.pl.ret?'retr':o.rk===1&&o.rating?'gold':'')+'"><td>'+o.rk+'</td><td>'+FLG(o.pl)+(o.nick?esc(o.nick):'<span class="muted">без ника</span>')+(o.pl.coach?' 🎓':'')+(o.pl.ret?' 🏁':'')+'</td><td>'+(o.t?tl(o.t):'<span class="muted">'+(o.pl.away?'в другом дивизионе':o.pl.coach?'тренер':o.pl.ret?'завершил карьеру':'свободный агент')+'</span>')+'</td><td>'+(o.i+1)+' · '+ROLES[o.i]+'</td><td>'+(o.lang?LN(o.pl):'—')+'</td><td>'+o.age+' ('+o.af+'%)</td>'+'<td>'+(o.pl.mmr||'—')+'</td>'+'<td><b>'+o.rating+'</b></td><td>'+(o.g?o.eff:'—')+'</td><td>'+(o.g?o.kd.toFixed(2):'—')+'</td><td>'+(o.g?o.ak.toFixed(1)+'/'+o.ad.toFixed(1)+'/'+o.aa.toFixed(1):'—')+'</td><td>'+o.g+'</td>'+(GCS?'<td>'+o.rn+'</td><td>'+(o.rn?o.kpr.toFixed(2):'—')+'</td>':'')+'<td>'+o.mv+'</td><td>'+o.tm+'</td><td>'+money(o.money)+'</td><td>'+money(o.price)+'</td></tr>').join('')+'</table></div>':(q?'<p class="muted">По запросу «'+esc(V.pq.trim())+'» никого не найдено.</p>':'<p class="muted">Игроков нет: впиши ники в настройках команд.</p>'));
 }
 function openPlayer(pid,pb){V.s='player';V.pp=pid;V.pb=pb||'';render();window.scrollTo(0,0)}
 function addFree(){
@@ -671,8 +675,8 @@ function plOf(w,tid,role){return w.players.find(x=>x.tid===tid&&x.role===role&&x
 function rosterIds(w,tid){return [0,1,2,3,4].map(r=>{const p=plOf(w,tid,r);return p?p.id:null})}
 function syncTeam(w,t){const ps=rosterIds(w,t.id).map(id=>w.players.find(x=>x.id===id));t.players=ps.map(p=>p?p.nick:'');t.langs=ps.map(p=>p?p.lang:'')}
 const activeTour=w=>w.seasons.some(s=>s.tournaments.some(r=>r.result&&!r.result.champion));
-function balance(w,tid){
-  let b=0;w.seasons.forEach(s=>s.tournaments.forEach(r=>{const R=r.result;if(!R||!R.places)return;const i=R.places.indexOf(tid);if(i>=0)b+=(+(r.prize||[])[i]||0)*.4}));
+function balance(w,tid,own){
+  let b=0;if(!own){const pw=partnerW(w);if(pw&&pw.teams.some(x=>x.id===tid))b+=balance(pw,tid,true)}w.seasons.forEach(s=>s.tournaments.forEach(r=>{const R=r.result;if(!R||!R.places)return;const i=R.places.indexOf(tid);if(i>=0)b+=(+(r.prize||[])[i]||0)*.4}));
   (w.transfers||[]).forEach(x=>{if(x.from===tid)b+=x.fee;if(x.to===tid)b-=x.fee});(w.camps||[]).forEach(c=>{if(c.tid===tid)b-=c.fee});return b;
 }
 const cl01=x=>Math.max(0,Math.min(1,x));
@@ -750,7 +754,8 @@ function mvpList(w,pl){
     rows.push('<tr style="cursor:pointer" onclick="openTourIn(\''+se.id+'\',\''+r.id+'\')"><td>'+esc(se.name)+' · '+se.year+'</td><td>'+esc(r.name)+'</td><td>'+(t?tl(t):'—')+'</td><td>'+(ch?tl(ch):'—')+'</td></tr>')}));
   return '<div class="card" style="margin:8px 0"><b>MVP турниров ('+rows.length+')</b><div class="tbl"><table><tr><th>Сезон</th><th>Турнир</th><th>Команда игрока</th><th>Чемпион</th></tr>'+rows.join('')+'</table></div><p class="muted">Нажми на строку, чтобы открыть турнир.</p></div>';
 }
-function playerHistory(w,pid){
+function playerHistory(w,pid){const a=playerHistory1(w,pid),pw=partnerW(w);if(!pw)return a;const b=playerHistory1(pw,pid);b.out.forEach(x=>{x.s=pw.name+' · '+x.s});return {out:a.out.concat(b.out).sort((x,y)=>x.y-y.y),best:!a.best?b.best:!b.best?a.best:(b.best.v>a.best.v?b.best:a.best)}}
+function playerHistory1(w,pid){
   const out=[];let best=null;
   w.seasons.forEach(s=>s.tournaments.forEach(r=>{const R=r.result;if(!R)return;
     let g=0,k=0,d=0,a=0,mv=0,ms=0,mw=0,tid=null;
@@ -759,7 +764,7 @@ function playerHistory(w,pid){
       if(any&&m.done){ms++;if(m.w===tid)mw++}});
     if(!g)return;
     const pi=R.places?R.places.indexOf(tid):-1,tm=R.champion?tourMvp(R):null,paid=R.rosters&&R.rosters[tid]&&R.rosters[tid].includes(pid);
-    out.push({s:s.name,r:r.name,tid,g,k,d,a,mv,ms,mw,place:pi>=0?pi+1:null,money:pi>=0&&paid?(+(r.prize||[])[pi]||0)*.6/5:0,tmvp:!!(tm&&tm.id===pid)});
+    out.push({y:s.year,s:s.name,r:r.name,tid,g,k,d,a,mv,ms,mw,place:pi>=0?pi+1:null,money:pi>=0&&paid?(+(r.prize||[])[pi]||0)*.6/5:0,tmvp:!!(tm&&tm.id===pid)});
   }));
   return {out,best};
 }
@@ -768,20 +773,33 @@ function rosterHtml(w,t){
   return '<p class="muted">'+rn(t.region)+' · основана в '+foundedOf(w,t)+' году · сила '+Math.round(teamPower(w,t.id).power)+' · бюджет: <b>'+money(b)+'</b> (40% призовых и трансферы). Нажми на игрока, чтобы открыть профиль.</p><div class="card" style="padding:4px 16px">'+[0,1,2,3,4].map(i=>{const pl=plOf(w,t.id,i);return pl?row(pl,(i+1)+' · '+ROLES[i],i===4):'<div style="padding:10px 0'+(i<4?';border-bottom:1px solid var(--border)':'')+'"><b>'+(i+1)+' · '+ROLES[i]+'</b> <span class="muted">вакансия</span></div>'}).join('')+'</div>'+
   (bench.length?'<h3>Запас</h3><div class="card" style="padding:4px 16px">'+bench.map((pl,j)=>row(pl,'запас · '+ROLES[pl.role],j===bench.length-1)).join('')+'</div>':'');
 }
+function setNick(w,pl,nn){
+  nn=String(nn||'').trim();const old=pl.nick||'';if(nn===old)return false;
+  const pw=partnerW(w),y=wy(w);
+  [[w,pl]].concat(pw?[[pw,pw.players.find(x=>x.id===pl.id)]]:[]).forEach(([ww,q])=>{if(!q)return;
+    if(old&&!(q.nicks||[]).some(n=>n.n===old&&n.y===y))q.nicks=(q.nicks||[]).concat([{n:old,y}]);
+    q.nick=nn});
+  return true;
+}
+function nickEdit(){V.nk=!V.nk;const y=window.scrollY;render();window.scrollTo(0,y);if(V.nk){const e=$('nkv');if(e){e.focus();e.select()}}}
+function nickSave(pid){const w=W(),pl=w.players.find(x=>x.id===pid);if(!pl)return;const v=$('nkv').value.trim();if(!v){note('Ник не может быть пустым');return}
+  if(setNick(w,pl,v)){V.nk=false;save();const y=window.scrollY;render();window.scrollTo(0,y);note('Ник изменён: '+v)}else{V.nk=false;render()}}
+function nickHist(w,pl){const L=(pl.nicks||[]).slice().sort((a,b)=>a.y-b.y);if(!L.length)return '';
+  return '<div class="muted" style="margin-top:2px">Раньше: '+L.map(n=>'<b>'+esc(n.n)+'</b> <span class="muted">(до '+n.y+')</span>').join(' → ')+'</div>'}
 function viewPlayer(w){
   const pl=w.players.find(x=>x.id===V.pp);
   if(!pl)return back('Назад',"go('world','"+w.id+"')");
   const t=w.teams.find(x=>x.id===pl.tid),i=pl.role,all=playerStats(w,''),o=all.find(x=>x.id===pl.id)||{rating:0,eff:0,kd:0,g:0,k:0,d:0,a:0,ak:0,ad:0,aa:0,mv:0,tm:0,money:0,rn:0,kpr:0,dpr:0},idx=all.indexOf(o);
-  const H=playerHistory(w,pl.id),nick=pl.nick?esc(pl.nick):'Без ника',tn=id=>{const q=w.teams.find(x=>x.id===id);return q?esc(q.name):'?'};
-  const bk=V.pb==='players'?back('Рейтинг игроков',"go('players','"+w.id+"')"):V.pb==='market'?back('Трансферы',"go('market','"+w.id+"')"):V.pb==='coaches'?back('Тренеры',"go('coaches','"+w.id+"')"):t?back(esc(t.name),"go('team','"+w.id+"','"+t.id+"')"):back('Мир',"go('world','"+w.id+"')");
+  const H=playerHistory(w,pl.id),nick=pl.nick?esc(pl.nick):'Без ника',tn=id=>{const pw=partnerW(w),q=w.teams.find(x=>x.id===id)||(pw&&pw.teams.find(x=>x.id===id));return q?esc(q.name):'?'};
+  const bk=V.pb==='players'?back('Рейтинг игроков',"go('players','"+w.id+"')"):V.pb==='market'?back('Трансферы',"go('market','"+w.id+"')"):V.pb==='coaches'?back('Тренеры',"go('coaches','"+w.id+"')"):V.pb==='coachrank'?back('Рейтинг тренеров',"go('coachrank','"+w.id+"')"):t?back(esc(t.name),"go('team','"+w.id+"','"+t.id+"')"):back('Мир',"go('world','"+w.id+"')");
   const stat=(b,l)=>'<div class="stat"><b>'+b+'</b>'+l+'</div>',B=H.best;
-  return bk+'<div class="hero"><div style="display:flex;justify-content:center">'+avSvg(pl,132,ageOf(w,pl))+'</div><button class="link" onclick="newFace(\''+pl.id+'\')">🎲 Другое фото</button> <button class="link" onclick="avEdit()">'+(V.ae?'✔ Готово':'✏️ Изменить внешность')+'</button><div class="muted">'+(pl.coach?'🎓 Тренер':(i+1)+' · '+ROLES[i])+(pl.ret?' · карьера завершена в '+pl.ret:'')+'</div><h1>'+FLG(pl)+nick+'</h1><div class="muted">'+(t?lg(t,22)+esc(t.name)+' · '+rn(t.region)+(pl.st?'':' · запас'):pl.coach?(pl.coachOf&&w.teams.find(x=>x.id===pl.coachOf)?'Тренер «'+esc(w.teams.find(x=>x.id===pl.coachOf).name)+'»':'Тренер без команды'):pl.ret?'Завершил карьеру':'Свободный агент')+' · язык: '+(pl.lang?LN(pl):'не указан')+(pl.lang&&!L2(pl)?' <span class="muted">(второго нет)</span>':'')+'</div></div>'+langEditor(w,pl)+avEditor(w,pl)+coachCard(w,pl)+
+  return bk+'<div class="hero"><div style="display:flex;justify-content:center">'+avSvg(pl,132,ageOf(w,pl))+'</div><button class="link" onclick="newFace(\''+pl.id+'\')">🎲 Другое фото</button> <button class="link" onclick="avEdit()">'+(V.ae?'✔ Готово':'✏️ Изменить внешность')+'</button><div class="muted">'+(pl.coach?'🎓 Тренер':(i+1)+' · '+ROLES[i])+(pl.ret?' · карьера завершена в '+pl.ret:'')+'</div><h1>'+FLG(pl)+nick+'</h1>'+nickHist(w,pl)+(V.nk?'<div class="row" style="justify-content:center;gap:8px;margin:8px 0"><input id="nkv" value="'+esc(pl.nick||'')+'" maxlength="24" style="max-width:200px" onkeydown="if(event.key===\'Enter\')nickSave(\''+pl.id+'\')"><button onclick="nickSave(\''+pl.id+'\')">Сохранить</button><button class="link" onclick="nickEdit()">Отмена</button></div>':'<button class="link" onclick="nickEdit()">✏️ Сменить ник</button>')+'<div class="muted">'+(t?lg(t,22)+esc(t.name)+' · '+rn(t.region)+(pl.st?'':' · запас'):pl.coach?(pl.coachOf&&w.teams.find(x=>x.id===pl.coachOf)?'Тренер «'+esc(w.teams.find(x=>x.id===pl.coachOf).name)+'»':'Тренер без команды'):pl.ret?'Завершил карьеру':'Свободный агент')+' · язык: '+(pl.lang?LN(pl):'не указан')+(pl.lang&&!L2(pl)?' <span class="muted">(второго нет)</span>':'')+'</div></div>'+langEditor(w,pl)+avEditor(w,pl)+coachCard(w,pl)+
   (t?'<div class="chips" style="justify-content:center;margin:12px 0">'+[0,1,2,3,4].map(j=>{const q=plOf(w,t.id,j);return q?'<span class="chip" style="cursor:pointer;'+(q.id===pl.id?'font-weight:700;border-color:var(--accent)':'')+'" onclick="openPlayer(\''+q.id+'\',\''+V.pb+'\')">'+(j+1)+' · '+(q.nick?esc(q.nick):ROLES[j])+'</span>':''}).join('')+'</div>':'')+
   '<div class="card"><div class="row" style="flex-wrap:wrap"><div><div class="muted">Цена игрока</div><b style="font-size:20px">'+money(pl.price)+'</b></div><div class="row" style="flex-wrap:wrap"><input id="pp" type="number" min="0" value="'+(pl.price||0)+'" style="width:130px"><input id="pa" type="number" min="16" max="45" value="'+ageOf(w,pl)+'" title="Возраст" style="width:80px"><button onclick="savePrice()">Сохранить цену и возраст</button><button onclick="calcPrice(\''+pl.id+'\')">🧮 Рассчитать стоимость</button>'+((pl.ret&&!pl.coach)?'':'<button class="primary" onclick="openTransfer(\''+pl.id+'\')">🔁 Трансфер</button>')+(t?'<button onclick="setStarter(\''+pl.id+'\','+(pl.st?'false':'true')+')">'+(pl.st?'В запас':'В основу')+'</button>':'')+(t?'<button onclick="goT(\''+t.id+'\')">🏟 Перейти в команду</button>':'')+'</div></div></div>'+priceCalc(w,pl)+
   mmrCard(w,pl)+'<div class="stats">'+stat(ageOf(w,pl)+' · '+Math.round((pl.coach?coachF(ageOf(w,pl)):ageF(ageOf(w,pl)))*100)+'%',pl.coach?'возраст · форма тренера':'возраст · форма по возрасту')+stat(o.rating,'рейтинг (очки)'+(idx>=0&&o.g?' · №'+(idx+1)+' из '+all.length:''))+stat(o.g?o.eff:'—','эффективность')+stat(o.g?o.kd.toFixed(2):'—','средний K/D')+stat(o.g,'карт сыграно')+stat(o.mv,'MVP карт')+'<div class="stat"'+(o.tm?' style="cursor:pointer" onclick="V.pmv=V.pmv===\''+pl.id+'\'?\'\':\''+pl.id+'\';render()"':'')+'><b>'+o.tm+'</b>MVP турниров'+(o.tm?(V.pmv===pl.id?' ▴':' ▾'):'')+'</div>'+stat(money(o.money),'заработано')+stat(o.g?o.ak.toFixed(1)+'/'+o.ad.toFixed(1)+'/'+o.aa.toFixed(1):'—','K/D/A за карту')+'</div>'+mvpList(w,pl)+
   (GCS&&o.rn?'<div class="stats">'+stat(o.kpr.toFixed(2),'убийств за раунд (KPR)')+stat(o.dpr.toFixed(2),'смертей за раунд (DPR)')+stat(o.rn,'раундов сыграно')+'</div>':'')+(o.g?'<p class="muted" style="text-align:center">Всего: '+o.k+' убийств · '+o.d+' смертей · '+o.a+' помощи</p>':'')+
   (B?'<div class="card"><div class="muted">Лучшая карта</div><b>'+B.k+'/'+B.d+'/'+B.a+'</b> против '+tn(B.vs)+' · '+esc(B.t)+' · '+(B.rs||mmss(B.min))+' · '+(B.win?'победа':'поражение')+'</div>':'')+
-  '<h2>Турниры</h2>'+(H.out.length?'<div class="tbl"><table><tr><th>Сезон</th><th>Турнир</th><th>Команда</th><th>Место команды</th><th>Матчей (В/всего)</th><th>Карт</th><th>K/D/A</th><th>MVP карт</th><th>MVP турнира</th><th>Заработано</th></tr>'+H.out.map(x=>'<tr><td>'+esc(x.s)+'</td><td>'+esc(x.r)+'</td><td>'+tn(x.tid)+'</td><td>'+(x.place||'идёт')+'</td><td>'+x.mw+'/'+x.ms+'</td><td>'+x.g+'</td><td>'+x.k+'/'+x.d+'/'+x.a+'</td><td>'+x.mv+'</td><td>'+(x.tmvp?'<span class="star">★</span>':'—')+'</td><td>'+money(x.money)+'</td></tr>').join('')+'</table></div>':'<p class="muted">Пока нет сыгранных карт.</p>')+
+  winsHtml(w,pl)+'<h2>Турниры</h2>'+(H.out.length?'<div class="tbl"><table><tr><th>Сезон</th><th>Турнир</th><th>Команда</th><th>Место команды</th><th>Матчей (В/всего)</th><th>Карт</th><th>K/D/A</th><th>MVP карт</th><th>MVP турнира</th><th>Заработано</th></tr>'+H.out.map(x=>'<tr><td>'+esc(x.s)+'</td><td>'+esc(x.r)+'</td><td>'+tn(x.tid)+'</td><td>'+(x.place||'идёт')+'</td><td>'+x.mw+'/'+x.ms+'</td><td>'+x.g+'</td><td>'+x.k+'/'+x.d+'/'+x.a+'</td><td>'+x.mv+'</td><td>'+(x.tmvp?'<span class="star">★</span>':'—')+'</td><td>'+money(x.money)+'</td></tr>').join('')+'</table></div>':'<p class="muted">Пока нет сыгранных карт.</p>')+
   playerTransfers(w,pl);
 }
 function viewMarket(w){
@@ -792,7 +810,7 @@ function viewMarket(w){
   const cr=w.players.filter(p=>p.coach&&!p.away).map(p=>({pl:p,id:p.id,t:w.teams.find(x=>x.id===p.coachOf)||null,i:0,nick:p.nick,lang:p.lang,price:p.price||0,age:ageOf(w,p),rating:0,g:0,kd:0,mv:0,coach:true})),tf=o=>mt===''||(mt==='fa'?!o.t:o.t&&o.t.id===mt);
   const list=rs.filter(o=>mr!=='c'&&!o.pl.ret&&!o.pl.coach&&!o.pl.away&&(mr===''||String(o.i)===mr)&&tf(o)).concat((mr===''||mr==='c')?cr.filter(tf):[]).concat(fof),ms=V.ms||'';
   if(ms==='hi')list.sort((a,b)=>b.price-a.price||b.rating-a.rating);else if(ms==='lo')list.sort((a,b)=>a.price-b.price||b.rating-a.rating);
-  return back(esc(w.name),"go('world','"+w.id+"')")+'<h1>Трансферы</h1><p class="muted">Карточки игроков. Нажми на карточку, чтобы открыть профиль, или «Трансфер», чтобы перевести игрока. Цену игрока задают в составе команды.</p>'+(activeTour(w)?'<p class="err">Пока идёт турнир, трансферы закрыты. Доиграй или сбрось турнир.</p>':'')+
+  return back(esc(w.name),"go('world','"+w.id+"')")+'<h1>Трансферы</h1><p class="muted">Карточки игроков. Нажми на карточку, чтобы открыть профиль, или «Трансфер», чтобы перевести игрока. Цену игрока задают в составе команды.</p>'+(pw?'<p class="muted">🧩 Свободные агенты общие для обоих дивизионов: игроки мира «'+esc(pw.name)+'» ('+fo.length+') показаны вместе с твоими, а вся их статистика и победы переезжают вместе с ними.</p>':'')+(activeTour(w)?'<p class="err">Пока идёт турнир, трансферы закрыты. Доиграй или сбрось турнир.</p>':'')+
   '<div class="row" style="margin:10px 0;justify-content:flex-start"><button onclick="calcAll()">🧮 Рассчитать стоимость всех игроков</button></div>'+allCalc(w)+
   '<details class="card" style="margin:10px 0"'+(V.fa?' open':'')+' ontoggle="V.fa=this.open"><summary><b>➕ Добавить игрока без команды</b></summary><label for="fn">Ник</label><input id="fn" maxlength="24" placeholder="Ник игрока"><label for="fr">Позиция</label><select id="fr">'+ROLES.map((r,i)=>'<option value="'+i+'">'+(i+1)+' · '+r+'</option>').join('')+'</select><label for="fl">Язык</label><select id="fl">'+opt(LANGF,'','Не указан')+'</select><label for="fl2">Второй язык</label><select id="fl2">'+opt2('')+'</select><label for="fc">Цена, $</label><input id="fc" type="number" min="0" value="0"><label for="fa">Возраст</label><input id="fa" type="number" min="16" max="45" value="24"><p id="ferr" class="err"></p><button class="primary" onclick="addFree()">Добавить в свободные агенты</button></details>'+
   '<div class="row" style="margin:10px 0;flex-wrap:wrap"><select style="flex:1;min-width:140px" onchange="V.mr=this.value;render()"><option value="">Все роли</option><option value="c"'+(mr==='c'?' selected':'')+'>🎓 Тренеры</option>'+ROLES.map((r,i)=>'<option value="'+i+'"'+(mr===String(i)?' selected':'')+'>'+(i+1)+' · '+r+'</option>').join('')+'</select><select style="flex:1;min-width:140px" onchange="V.mt=this.value;render()"><option value="">Все команды</option><option value="fa"'+(mt==='fa'?' selected':'')+'>Свободные агенты</option>'+w.teams.map(t=>'<option value="'+t.id+'"'+(mt===t.id?' selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select><select style="flex:1;min-width:160px" onchange="V.ms=this.value;render()"><option value="">Сортировка: по рейтингу</option><option value="hi"'+(ms==='hi'?' selected':'')+'>Сначала дорогие</option><option value="lo"'+(ms==='lo'?' selected':'')+'>Сначала дешёвые</option></select></div>'+
@@ -895,14 +913,14 @@ function playerTransfers(w,pl){
     return '<div class="tli" style="--c:'+kind[2]+';animation-delay:'+Math.min(i,8)*50+'ms"><div class="td">'+kind[0]+' '+kind[1]+(trDate(x)?' · '+trDate(x):'')+'</div><div class="tm">'+trTeam(w,x.from)+' <span class="ar">→</span> '+trTeam(w,x.to)+'</div>'+(x.fee>0?'<span class="tf">Сумма сделки: '+money(x.fee)+'</span>':'<span class="tf">Бесплатно</span>')+'</div>'}).join('')+'</div>';
 }
 function teamTrophies(w,t){
-  const T=[];let s2=0,s3=0;
-  w.seasons.forEach(se=>se.tournaments.forEach(r=>{const R=r.result;if(!R||!R.champion)return;const pl=R.places||[];
-    if(R.champion===t.id)T.push({y:se.year,name:r.name,prize:(r.prize||[])[0]||0,pts:(r.points||[])[0]||0,mode:r.mode});
-    else if(pl[1]===t.id)s2++;else if(pl[2]===t.id)s3++}));
+  const T=[];let s2=0,s3=0;const pw=partnerW(w);
+  [w].concat(pw&&pw.teams.some(x=>x.id===t.id)?[pw]:[]).forEach(ww=>ww.seasons.forEach(se=>se.tournaments.forEach(r=>{const R=r.result;if(!R||!R.champion)return;const pl=R.places||[];
+    if(R.champion===t.id)T.push({y:se.year,name:r.name,prize:(r.prize||[])[0]||0,pts:(r.points||[])[0]||0,mode:r.mode,wn:ww===w?'':ww.name});
+    else if(pl[1]===t.id)s2++;else if(pl[2]===t.id)s3++})));
   const sum='<div class="muted" style="margin:-4px 0 8px">🥇 '+T.length+' · 🥈 '+s2+' · 🥉 '+s3+'</div>';
   if(!T.length)return '<h2>🏆 Трофеи</h2>'+sum+'<p class="muted">Команда пока не выигрывала турниры.</p>';
   const by={};T.forEach(x=>{(by[x.y]=by[x.y]||[]).push(x)});
-  return '<h2>🏆 Трофеи <span class="muted">· '+T.length+'</span></h2>'+sum+Object.keys(by).sort((a,b)=>b-a).map(y=>'<h3>'+y+' год</h3><div class="pcs" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">'+by[y].map(x=>'<div class="card" style="margin:0;background:linear-gradient(160deg,color-mix(in srgb,#f5c542 22%,var(--surface)),var(--surface))"><div style="font-size:26px;line-height:1">🏆</div><b style="display:block;margin:4px 0">'+esc(x.name)+'</b><div class="muted">'+x.y+' год'+(x.mode==='online'?' · онлайн':x.mode?' · LAN':'')+'</div>'+(x.prize?'<div class="muted">Приз: '+money(x.prize)+'</div>':'')+'</div>').join('')+'</div>').join('');
+  return '<h2>🏆 Трофеи <span class="muted">· '+T.length+'</span></h2>'+sum+Object.keys(by).sort((a,b)=>b-a).map(y=>'<h3>'+y+' год</h3><div class="pcs" style="grid-template-columns:repeat(auto-fill,minmax(210px,1fr))">'+by[y].map(x=>'<div class="card" style="margin:0;background:linear-gradient(160deg,color-mix(in srgb,#f5c542 22%,var(--surface)),var(--surface))"><div style="font-size:26px;line-height:1">🏆</div><b style="display:block;margin:4px 0">'+esc(x.name)+'</b><div class="muted">'+x.y+' год'+(x.mode==='online'?' · онлайн':x.mode?' · LAN':'')+(x.wn?' · '+esc(x.wn):'')+'</div>'+(x.prize?'<div class="muted">Приз: '+money(x.prize)+'</div>':'')+'</div>').join('')+'</div>').join('');
 }
 function teamTransfers(w,t){
   const L=w.transfers.filter(x=>x.from===t.id||x.to===t.id);
@@ -962,7 +980,7 @@ function mmrCard(w,pl){
 function finishSeason(id){
   const s=W().seasons.find(x=>x.id===id);if(!s)return;
   if(s.tournaments.some(r=>r.result&&!r.result.champion)||!s.tournaments.some(r=>r.result&&r.result.champion))return;
-  s.finished=true;applyMmr(W(),s);save();render();
+  s.finished=true;try{coachAwards(W(),s)}catch(e){}applyMmr(W(),s);save();render();
 }
 function reopenSeason(id){const s=W().seasons.find(x=>x.id===id);if(!s)return;delete s.finished;save();render()}
 function seasonSummary(w,s){
@@ -1316,7 +1334,7 @@ function addCoach(){
 function coachCard(w,pl){
   const a=ageOf(w,pl);
   if(pl.coach){const tm=w.teams.find(x=>x.id===pl.coachOf);
-    return '<div class="card"><b>🎓 Тренер</b>'+(pl.ret?' <span class="muted">· бывший игрок, карьера завершена в '+pl.ret+'</span>':'')+'<div class="stats"><div class="stat"><b>'+Math.round(coachSk(w,pl))+'</b>навык</div><div class="stat"><b>'+Math.round(coachF(a)*100)+'%</b>форма по возрасту</div><div class="stat"><b>+'+(8*coachPow(w,pl)).toFixed(1)+'%</b>бонус к силе команды</div></div><div class="muted">'+(tm?'Тренирует: '+tl(tm):'Без команды (назначить можно в карточке команды)')+'</div><p class="muted">Тренер работает тем лучше, чем старше: до 30 лет набирается опыта, к 40 выходит на максимум. Каждый сезон в команде добавляет навык.</p><div class="row" style="justify-content:flex-start;margin-top:8px;gap:8px">'+(tm?'<button onclick="fireCoach(\''+pl.id+'\')">Уволить</button>':'')+(pl.ret?'<button onclick="stopCoach(\''+pl.id+'\')">Перестать быть тренером</button>':'')+'</div></div>'}
+    return '<div class="card"><b>🎓 Тренер</b>'+(pl.ret?' <span class="muted">· бывший игрок, карьера завершена в '+pl.ret+'</span>':'')+'<div class="stats"><div class="stat"><b>'+Math.round(coachSk(w,pl))+'</b>навык</div><div class="stat"><b>'+Math.round(coachF(a)*100)+'%</b>форма по возрасту</div><div class="stat"><b>+'+(8*coachPow(w,pl)).toFixed(1)+'%</b>бонус к силе команды</div><div class="stat"><b>'+((coachPoints(w,'')[pl.id]||{}).pts||0)+'</b>очки рейтинга тренера</div></div>'+coachLog(w,pl)+'<div class="muted">'+(tm?'Тренирует: '+tl(tm):'Без команды (назначить можно в карточке команды)')+'</div><p class="muted">Тренер работает тем лучше, чем старше: до 30 лет набирается опыта, к 40 выходит на максимум. Каждый сезон в команде добавляет навык.</p><div class="row" style="justify-content:flex-start;margin-top:8px;gap:8px">'+(tm?'<button onclick="fireCoach(\''+pl.id+'\')">Уволить</button>':'')+(pl.ret?'<button onclick="stopCoach(\''+pl.id+'\')">Перестать быть тренером</button>':'')+'</div></div>'}
   if(pl.ret)return '<div class="card"><b>🏁 Карьера завершена в '+pl.ret+' году</b><p class="muted">Игрок больше не участвует в турнирах и трансферах. Он может стать тренером.</p><div class="row" style="justify-content:flex-start;gap:8px"><button class="primary" onclick="becomeCoach(\''+pl.id+'\')">🎓 Стать тренером</button><button onclick="comeback(\''+pl.id+'\')">↩ Вернуться в игру</button></div></div>';
   return '<div class="card row"><div class="muted">Игроку '+a+' '+(a%10===1&&a!==11?'год':(a%10>=2&&a%10<=4&&(a<12||a>14))?'года':'лет')+'.</div><button onclick="retire(this,\''+pl.id+'\')">🏁 Завершить карьеру</button></div>';
 }
@@ -1362,12 +1380,11 @@ function moveTeam(src,dst,tid){
   const t=src.teams.find(x=>x.id===tid);if(!t)return;
   const ys=wy(src),yd=wy(dst),cl=o=>JSON.parse(JSON.stringify(o));t.founded=foundedOf(src,t);
   src.players.filter(p=>p.tid===tid||(p.coach&&p.coachOf===tid)).forEach(p=>{
+    (p.stints||[]).forEach(x=>{if(x.tid===tid&&x.to==null)x.to=ys});
     const c=cl(p),old=dst.players.find(x=>x.id===p.id);delete c.away;
     if(old)dst.players=dst.players.filter(x=>x!==old);
-    const prev=((old&&old.stints)||[]).filter(x=>x.to!=null);
-    c.stints=prev.concat(p.coach?[]:[{tid,from:yd,to:null}]);
+    c.stints=mergeStints(((old&&old.stints)||[]).filter(x=>x.to!=null),(p.stints||[]).filter(x=>x.to!=null)).concat(p.coach?[]:[{tid,from:yd,to:null}]);
     dst.players.push(c);
-    (p.stints||[]).forEach(x=>{if(x.tid===tid&&x.to==null)x.to=ys});
     p.away=dst.id;if(p.coach)p.coachOf=null;else{p.tid=null;p.st=false}
   });
   const ct=cl(t);delete ct.closed;delete ct.closedYear;delete ct.movedTo;
@@ -1423,11 +1440,57 @@ function pullFA(pwid,pid,dest){
   const dst=W(),src=S.worlds.find(x=>x.id===pwid),p=src&&src.players.find(x=>x.id===pid);if(!p||!dst||p.tid||p.away)return;
   if(activeTour(dst)){note('Пока идёт турнир, трансферы закрыты');return}
   const c=JSON.parse(JSON.stringify(p)),old=dst.players.find(x=>x.id===pid);delete c.away;c.tid=null;c.st=false;c.coachOf=null;
-  c.stints=((old&&old.stints)||[]).filter(x=>x.to!=null);
+  c.stints=mergeStints(((old&&old.stints)||[]).filter(x=>x.to!=null),(p.stints||[]).filter(x=>x.to!=null));
   if(old)dst.players=dst.players.filter(x=>x!==old);
   dst.players.push(c);p.away=dst.id;_pc={};save();
   if(dest==='t')openTransfer(pid);else openPlayer(pid,'market');
   note('Свободный агент из «'+src.name+'» теперь в этом мире')
+}
+
+/* ===== v70: рейтинг тренеров ===== */
+function coachAwards(w,s){
+  const aw=[],add=(tid,pts,why,k)=>{const c=tid&&coachOf(w,tid);if(c)aw.push({cid:c.id,tid,pts,why,k})};
+  const st=stats(w,s.id)[0];if(st&&st.pts>0&&!st.t.closed)add(st.t.id,25,'Команда стала чемпионом сезона «'+s.name+'»','c');
+  const ps=playerStats(w,s.id).filter(o=>o.g>=6&&o.t&&!o.t.closed);
+  for(let r=0;r<5;r++){const b=ps.filter(o=>o.i===r).sort((x,y)=>y.eff-x.eff)[0];if(b)add(b.t.id,12,'Игрок «'+(b.nick||'без ника')+'» лучший на позиции «'+ROLES[r]+'»','b')}
+  const top=ps.slice().sort((x,y)=>y.rating-x.rating)[0];if(top)add(top.t.id,10,'Игрок «'+(top.nick||'без ника')+'» лучший в сезоне','p');
+  w.players.forEach(p=>{if(p.coach&&p.coachOf&&w.teams.some(t=>t.id===p.coachOf&&!t.closed))aw.push({cid:p.id,tid:p.coachOf,pts:3,why:'Сезон работы в команде',k:'s'})});
+  s.coachAw=aw;
+}
+function coachPoints(w,sid){
+  const M={},get=id=>M[id]||(M[id]={id,pts:0,t1:0,t2:0,t3:0,best:0,champ:0,seasons:0,log:[]});
+  w.seasons.filter(s=>!sid||s.id===sid).forEach(s=>{
+    s.tournaments.forEach(r=>{const R=r.result;if(!R||!R.champion||!R.coaches||!R.places)return;
+      const k=Math.max(.5,Math.min(3,((r.points||[])[0]||100)/100));
+      R.places.forEach((tid,i)=>{const cid=R.coaches[tid];if(!cid)return;const base=i===0?30:i===1?20:i===2?14:i===3?10:i<8?5:1,p=Math.round(base*k),o=get(cid);
+        o.pts+=p;if(i===0)o.t1++;else if(i===1)o.t2++;else if(i===2)o.t3++;o.log.push({y:s.year,txt:(i+1)+' место на турнире «'+r.name+'»',pts:p})})});
+    (s.coachAw||[]).forEach(a=>{const o=get(a.cid);o.pts+=a.pts;if(a.k==='b')o.best++;else if(a.k==='c')o.champ++;else if(a.k==='s')o.seasons++;o.log.push({y:s.year,txt:a.why,pts:a.pts})})
+  });return M}
+function coachLog(w,pl){
+  const m=coachPoints(w,'')[pl.id];if(!m||!m.log.length)return '<p class="muted">Очков рейтинга пока нет: они начисляются за призовые места команды, лучших игроков позиции и сезоны работы.</p>';
+  return '<details style="margin:6px 0"><summary class="muted">За что начислены очки</summary>'+m.log.slice().reverse().slice(0,40).map(x=>'<div class="ml">'+x.y+' · '+esc(x.txt)+': <b>+'+x.pts+'</b></div>').join('')+'</details>';
+}
+function viewCoachRank(w){
+  const sid=V.cq||'',M=coachPoints(w,sid),ids=new Set(Object.keys(M));w.players.forEach(p=>{if(p.coach&&!p.away)ids.add(p.id)});
+  const rows=[...ids].map(id=>w.players.find(x=>x.id===id)).filter(Boolean).map(p=>({p,m:M[p.id]||{pts:0,t1:0,t2:0,t3:0,best:0,champ:0,seasons:0}})).sort((a,b)=>b.m.pts-a.m.pts||coachPow(w,b.p)-coachPow(w,a.p));
+  return back(esc(w.name),"go('world','"+w.id+"')")+'<h1>Рейтинг тренеров</h1><div style="margin:6px 0"><button onclick="go(\'players\',\''+w.id+'\')">⭐ Рейтинг игроков</button> <button onclick="go(\'coaches\',\''+w.id+'\')">🎓 Все тренеры</button></div>'+
+  '<details class="card"><summary><b>Как начисляются очки</b></summary><div class="muted" style="margin-top:6px">За каждый завершённый турнир тренер получает очки за место его команды: 1 место — 30, 2 — 20, 3 — 14, 4 — 10, 5–8 — 5, остальные — 1. Очки умножаются на вес турнира (по сезонным очкам за победу, от ×0,5 до ×3).<br>В конце сезона: команда-чемпион сезона — +25; игрок команды лучший на своей позиции за сезон (по эффективности, от 6 карт) — +12 за каждого; лучший игрок сезона — +10; полный сезон работы в команде — +3.<br>Очки идут тренеру, который работал с командой в момент турнира или конца сезона. Серым выделены бывшие тренеры.</div></details>'+
+  '<div class="row" style="margin:10px 0"><select style="flex:1" onchange="V.cq=this.value;render()"><option value="">За всё время</option>'+w.seasons.map(se=>'<option value="'+se.id+'"'+(sid===se.id?' selected':'')+'>'+esc(se.name)+'</option>').join('')+'</select></div>'+
+  (rows.length?'<div class="tbl"><table><tr><th>#</th><th>Тренер</th><th>Команда</th><th>Возраст</th><th>Навык</th><th>Очки</th><th>🥇</th><th>🥈</th><th>🥉</th><th>Лучший на позиции</th><th>Титулы сезона</th><th>Сезонов</th></tr>'+rows.map((o,i)=>{const p=o.p,tm=w.teams.find(x=>x.id===p.coachOf);
+    return '<tr style="cursor:pointer" class="'+(!p.coach?'retr':i===0&&o.m.pts?'gold':'')+'" onclick="openPlayer(\''+p.id+'\',\'coachrank\')"><td>'+(i+1)+'</td><td>'+FLG(p)+esc(p.nick||'без ника')+(p.ret?' 🏁':'')+(p.coach?'':' <span class="muted">(не тренер)</span>')+'</td><td>'+(tm?tl(tm):'<span class="muted">без команды</span>')+'</td><td>'+ageOf(w,p)+'</td><td>'+Math.round(coachSk(w,p))+'</td><td><b>'+o.m.pts+'</b></td><td>'+o.m.t1+'</td><td>'+o.m.t2+'</td><td>'+o.m.t3+'</td><td>'+o.m.best+'</td><td>'+o.m.champ+'</td><td>'+o.m.seasons+'</td></tr>'}).join('')+'</table></div>':'<p class="muted">Тренеров пока нет. Добавь их в разделе «🎓 Тренеры» и купи в трансферах.</p>')+
+  '<p class="muted">Очки начисляются начиная с версии 70: за турниры, завершённые раньше, их нет.</p>';
+}
+
+function mergeStints(a,b){const seen=new Set();return a.concat(b).filter(x=>{const k=x.tid+'|'+x.from+'|'+x.to;if(seen.has(k))return false;seen.add(k);return true}).sort((x,y)=>x.from-y.from)}
+function tourWinsOf(w,pid,lab){const out=[],med=[0,0,0];w.seasons.forEach(s=>s.tournaments.forEach(r=>{const R=r.result;if(!R||!R.champion||!R.places||!R.rosters)return;
+  const tid=Object.keys(R.rosters).find(t=>(R.rosters[t]||[]).includes(pid));if(!tid)return;const i=R.places.indexOf(tid);if(i<0||i>2)return;med[i]++;
+  if(i===0){const t=w.teams.find(x=>x.id===tid);out.push({y:s.year,n:r.name,t:t?t.name:'?',prize:+(r.prize||[])[0]||0,lab})}}));return {out,med}}
+function winsHtml(w,pl){
+  const a=tourWinsOf(w,pl.id,''),pw=partnerW(w),b=pw?tourWinsOf(pw,pl.id,pw.name):{out:[],med:[0,0,0]};
+  const out=a.out.concat(b.out).sort((x,y)=>x.y-y.y),med=[0,1,2].map(i=>a.med[i]+b.med[i]);
+  if(!out.length&&!med[1]&&!med[2])return '<h2>🏆 Победы в турнирах</h2><p class="muted">Пока нет побед и призовых мест в турнирах.</p>';
+  return '<h2>🏆 Победы в турнирах</h2><div class="stats"><div class="stat"><b>'+med[0]+'</b>🥇 побед</div><div class="stat"><b>'+med[1]+'</b>🥈 вторых мест</div><div class="stat"><b>'+med[2]+'</b>🥉 третьих мест</div></div>'+
+   (out.length?'<div class="tbl"><table><tr><th>Год</th><th>Турнир</th><th>Команда</th><th>Приз команды</th></tr>'+out.slice().reverse().map(x=>'<tr><td>'+x.y+'</td><td>'+esc(x.n)+(x.lab?' <span class="muted">('+esc(x.lab)+')</span>':'')+'</td><td>'+esc(x.t)+'</td><td>'+money(x.prize)+'</td></tr>').join('')+'</table></div>':'<p class="muted">Побед пока нет, только призовые места.</p>');
 }
 function render(){
   const app=$('app');
@@ -1462,6 +1525,7 @@ function render(){
   if(V.s==='rating'){app.innerHTML=viewRating(w);return}
   if(V.s==='camp'){app.innerHTML=viewCamp(w);return}
   if(V.s==='coaches'){app.innerHTML=viewCoaches(w);return}
+  if(V.s==='coachrank'){app.innerHTML=viewCoachRank(w);return}
   if(V.s==='players'){app.innerHTML=viewPlayers(w);return}
   if(V.s==='player'){app.innerHTML=viewPlayer(w);return}
   if(V.s==='market'){app.innerHTML=viewMarket(w);return}
@@ -1487,7 +1551,7 @@ function render(){
     '<div style="margin-top:14px"><button class="primary" onclick="addTour()">Создать турнир</button></div></div>');
     return;
   }
-  app.innerHTML=back('Все миры',"go('worlds')")+'<div class="row"><h1>'+esc(w.name)+'</h1><button onclick="delWorld(\''+w.id+'\')">'+(V.del===w.id?'Точно удалить?':'Удалить мир')+'</button></div><p class="muted"><span class="bdg">'+(GCS?'CS2':'Dota 2')+'</span> Старт: '+w.year+' год</p><button onclick="go(\'rating\',\''+w.id+'\')">🏅 Рейтинг команд</button> <button onclick="go(\'players\',\''+w.id+'\')">⭐ Рейтинг игроков</button> <button onclick="go(\'market\',\''+w.id+'\')">🔁 Трансферы</button> <button onclick="go(\'camp\',\''+w.id+'\')">🏕️ Буткемп</button> <button onclick="go(\'coaches\',\''+w.id+'\')">🎓 Тренеры</button> <button onclick="exportSave()">💾 Сохранить</button>'+
+  app.innerHTML=back('Все миры',"go('worlds')")+'<div class="row"><h1>'+esc(w.name)+'</h1><button onclick="delWorld(\''+w.id+'\')">'+(V.del===w.id?'Точно удалить?':'Удалить мир')+'</button></div><p class="muted"><span class="bdg">'+(GCS?'CS2':'Dota 2')+'</span> Старт: '+w.year+' год</p><button onclick="go(\'rating\',\''+w.id+'\')">🏅 Рейтинг команд</button> <button onclick="go(\'players\',\''+w.id+'\')">⭐ Рейтинг игроков</button> <button onclick="go(\'market\',\''+w.id+'\')">🔁 Трансферы</button> <button onclick="go(\'camp\',\''+w.id+'\')">🏕️ Буткемп</button> <button onclick="go(\'coaches\',\''+w.id+'\')">🎓 Тренеры</button> <button onclick="go(\'coachrank\',\''+w.id+'\')">🏆 Рейтинг тренеров</button> <button onclick="exportSave()">💾 Сохранить</button>'+
   divPanel(w)+'<h2>Команды ('+w.teams.filter(t=>!t.closed).length+')</h2><div class="card"><div class="row nw"><input id="tn" placeholder="Название новой команды" maxlength="30" onkeydown="if(event.key===\'Enter\')addTeam()"><select id="tr" style="width:auto">'+opt(REG)+'</select><button class="primary" onclick="addTeam()">Создать</button></div><p id="terr" class="err"></p></div>'+
   (()=>{const st=stats(w);return '<div class="regs">'+Object.keys(REG).map(k=>{const ts=w.teams.filter(t=>t.region===k&&!t.closed);return '<div class="regc"><h3>'+REG[k]+' <span class="muted">· '+ts.length+'</span></h3>'+(ts.length?ts.map(t=>'<div class="card tcard"><b>'+lg(t,24)+esc(t.name)+'</b><div class="muted">основана в '+foundedOf(w,t)+' · игроков: '+t.players.filter(Boolean).length+'/5 · сила '+Math.round(teamPower(w,t.id).power)+'</div><div class="muted">рейтинг: '+((st.find(o=>o.t.id===t.id)||{pts:0}).pts)+'</div><button onclick="go(\'team\',\''+w.id+'\',\''+t.id+'\')">Настроить</button></div>').join(''):'<p class="muted">Команд нет</p>')+'</div>'}).join('')+(()=>{const cs=w.teams.filter(t=>t.closed);return '<div class="regc"><h3>Закрытые команды <span class="muted">· '+cs.length+'</span></h3>'+(cs.length?cs.map(t=>'<div class="card tcard" style="opacity:.9"><b style="color:var(--muted)">'+lg(t,24)+esc(t.name)+'</b><div class="muted">'+rn(t.region)+(t.closedYear?' · закрыта в '+t.closedYear:'')+'</div><button onclick="go(\'team\',\''+w.id+'\',\''+t.id+'\')">Посмотреть</button></div>').join(''):'<p class="muted">Закрытых команд нет</p>')+'</div>'})()+'</div>'})()+
   '<h2>Сезоны</h2>'+
